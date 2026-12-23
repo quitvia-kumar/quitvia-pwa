@@ -19,18 +19,26 @@ li{margin:8px 0;line-height:1.5}.small{font-size:13px}</style></head><body><main
 <div class="hero"><h2>Your progress is banked.</h2><p class="mut">A slip does not erase your cumulative days, money kept or SOS wins. Quitvia counts what you have built, not just a fragile streak.</p></div>
 <div class="grid">
 <div class="card"><h3>Free forever</h3><div class="price" id="free-price">Free</div><ul><li>Craving SOS + urge surfing</li><li>Lapse recovery, no reset</li><li>Cumulative tracker + money kept</li><li>7-day Kickstart lessons + daily missions</li><li>Your own craving data</li><li>Data export</li></ul></div>
-<div class="card"><h3>Pro coaching</h3><div class="price" id="pro-price">See local price</div><p class="mut" id="pro-note">7-day free trial where offered, then the yearly price unless cancelled at least 24 hours before the trial ends. App Store local price is final.</p><ul><li>90-second lessons to Day 90</li><li>Weekly review + reward planner</li><li>Trigger coaching from your logs</li></ul></div>
+<div class="card"><h3>Pro coaching</h3><div class="price" id="pro-price">See local price</div><p class="mut small" id="pro-per">per year, billed yearly</p><p class="mut" id="pro-note">7-day free trial where offered, then the yearly price unless cancelled at least 24 hours before the trial ends. App Store local price is final.</p><ul><li>90-second lessons to Day 90</li><li>Weekly review + reward planner</li><li>Trigger coaching from your logs</li></ul></div>
+</div>
+<div class="card"><h3>Pro yearly price by country</h3><p class="mut small">Detected from your timezone — no GPS. Monthly and lifetime plans are in the app. App Store local price is final.</p><div id="ppp-table"></div></div>
+<div class="card"><h3>Questions</h3>
+<details><summary><b>Is SOS really free?</b></summary><p class="mut">Yes — craving SOS, lapse recovery, cumulative tracker, check-ins and data export are free forever, even if you never pay. Your first weekly review and first reward are free too.</p></details>
+<details><summary><b>What does Pro add?</b></summary><p class="mut">Coaching: 90-second lessons to Day 90, ongoing weekly reviews, reward planning and trigger coaching. Pro unlocks features; it is not treatment and does not guarantee quitting.</p></details>
+<details><summary><b>What if I slip?</b></summary><p class="mut">A slip is data, not erasure. Cumulative free days and money kept stay banked, and lapse recovery helps you restart the same hour.</p></details>
+<details><summary><b>Which products does it cover?</b></summary><p class="mut">Cigarettes, vaping, nicotine pouches, oral tobacco (gutka, paan, naswar), shisha, heated tobacco and other nicotine — with units that match your ritual.</p></details>
+<details><summary><b>Is my data private?</b></summary><p class="mut">No account, no ads, no location tracking. Data stays on your device and you can export or delete it anytime.</p></details>
+<details><summary><b>Who is Quitvia for?</b></summary><p class="mut">Adults 18+. For medication or personal medical advice, talk to a clinician, pharmacist or your local quitline.</p></details>
 </div>
 <div class="card"><h3>Honest by design</h3><p class="mut">No countdowns, no fake discounts, no hiding the free option. Quitvia uses ACT/CBT principles; it is not treatment and does not guarantee quitting. For medicines and personal medical advice, talk to your clinician or local quitline.</p>
 <p class="mut small"><a href="legal.html">Privacy · Terms</a></p></div>
 <script>
 (function(){var tz="";try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}
-var lang=(navigator.language||"").toUpperCase();
-var prices={"Asia/Kolkata":["₹1,499/year","about ₹125/month equivalent, billed yearly after trial. India pricing; App Store price final."],
-"Asia/Karachi":["Rs 3,999/year","billed yearly after trial. App Store local price is final."],
-"Asia/Dubai":["AED 184.99/year","billed yearly after trial. App Store local price is final."],
-"Europe/London":["£44.99/year","billed yearly after trial. App Store local price is final."]};
-var hit=prices[tz];if(!hit&&lang.indexOf("-IN")>-1)hit=prices["Asia/Kolkata"];
-if(hit){document.getElementById("pro-price").textContent=hit[0];document.getElementById("pro-note").textContent="7-day free trial where offered, then "+hit[0]+" unless cancelled at least 24 hours before the trial ends — "+hit[1]}
-else{document.getElementById("pro-price").textContent="Local price in app"}})();
+var rows=[["IN","India","₹1,499"],["US","United States","$49.99"],["GB","United Kingdom","£44.99"],["AE","UAE","AED 184.99"],["SA","Saudi Arabia","SAR 189.99"],["AU","Australia","A$74.99"],["CA","Canada","C$69.99"],["DE","Germany","€49.99"],["FR","France","€49.99"],["ES","Spain","€49.99"],["BR","Brazil","R$149.90"],["JP","Japan","¥7,800"],["ZA","South Africa","R749.99"],["PK","Pakistan","Rs 3,999"],["SG","Singapore","S$68.99"],["IE","Ireland","€49.99"],["MX","Mexico","$749"],["XX","Other / global","$49.99"]];
+var tzMap={"Asia/Kolkata":"IN","Asia/Karachi":"PK","Asia/Dubai":"AE","Asia/Riyadh":"SA","Asia/Singapore":"SG","Asia/Tokyo":"JP","Europe/London":"GB","Europe/Dublin":"IE","Europe/Berlin":"DE","Europe/Paris":"FR","Europe/Madrid":"ES","Australia/Sydney":"AU","Australia/Perth":"AU","Australia/Brisbane":"AU","America/Toronto":"CA","America/Vancouver":"CA","America/Sao_Paulo":"BR","Africa/Johannesburg":"ZA","America/Mexico_City":"MX","America/Monterrey":"MX","America/New_York":"US","America/Chicago":"US","America/Denver":"US","America/Los_Angeles":"US","America/Phoenix":"US","America/Anchorage":"US","Pacific/Honolulu":"US"};
+var hit=tzMap[tz]||"XX";var row=rows.filter(function(r){return r[0]===hit})[0];
+document.getElementById("pro-price").textContent=row[2]+" / year";
+document.getElementById("pro-note").textContent="7-day free trial where offered, then "+row[2]+" per year unless cancelled at least 24 hours before the trial ends. "+row[1]+" pricing; App Store local price is final.";
+document.getElementById("ppp-table").innerHTML="<table style='width:100%;border-collapse:collapse'>"+rows.map(function(r){return "<tr"+(r[0]===hit?" style='font-weight:800'":"")+"><td style='padding:6px 0'>"+r[1]+(r[0]===hit?" (you)":"")+"</td><td style='padding:6px 0;text-align:right'>"+r[2]+" / year</td></tr>"}).join("")+"</table>";
+})();
 </script></main></body></html>

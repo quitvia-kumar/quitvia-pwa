@@ -86,6 +86,16 @@ input,select,textarea{border:1.5px solid #6f7f78}
 .paywall-cta{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));background:var(--card);padding:12px;border-radius:20px;box-shadow:0 12px 32px rgba(6,59,53,.18);z-index:4}
 .lesson-body{line-height:1.6}.lesson-body li{margin:6px 0}
 nav button{font-size:11px}
+/* Round8: visible boundaries, dark fixes, FAB/nav */
+:root{--line-strong:#6f7f78;--bg:#efe9dc}
+@media(prefers-color-scheme:dark){:root{--line-strong:#7d9288;--bg:#081210}}
+.choice,.plan,.chip,.scale button,.compare .free{border:1.5px solid var(--line-strong)}
+.choice.sel,.plan.sel{border-color:var(--teal)}
+nav{height:auto;min-height:0}
+nav button{font-size:.6875rem;min-height:3.25rem}
+.sosfab.raised{bottom:calc(104px + env(safe-area-inset-bottom))}
+.distress{border:2px solid var(--amber)}
+@media(prefers-color-scheme:dark){button.warn{background:#3a1d22;color:#f3b8c0}.bar,.progress{background:#2a3a35}.toast{background:#1d332d;color:#fff;border:1px solid var(--line-strong)}.compare .free{background:var(--card)}}
 </style></head><body><div class="app" id="app"></div>
 <nav id="nav" class="hidden">
 <button data-v="today" onclick="go('today')">Today</button>
@@ -142,25 +152,68 @@ const MISSIONS=[
 /* Days 15-21: identity */"Say it plainly once today: 'I don't smoke / vape.' Notice how it feels.","Pre-plan the next social event: script, exit, ally, drink in hand.","Spend a small slice of money kept on purpose. You earned it.","Help someone else quit: share one thing that worked for you, kindly.","Guard against complacency: re-read your why and your hardest if-then.","Test a routine break safely: new cafe, new route, same plans in pocket.","Three weeks in: write what you would tell day-one you. Keep it for hard days."];
 const MISSIONS2=["Rehearse your refusal line out loud once.","Move one cue out of sight at home.","Text your support person one honest update.","Walk your old break route without stopping.","Put gum where nicotine used to live.","Name today's hardest moment and its if-then.","Brush teeth right after your next meal.","Delay your first coffee cue by ten minutes with movement.","Check money kept and name a small reward.","Practise the 60-second downshift while calm.","Change one seat, route or playlist tied to using.","Write one sentence: I do not use nicotine because...","Plan tonight's wind-down and phone spot.","Hold a drink in both hands at the next social moment.","Review your hardest logged cue; strengthen that plan.","Do one thing your future free self will thank you for.","Tell one person a specific way they can help.","Clear one pocket, bag or drawer of cues.","Eat a regular meal before hunger becomes a craving.","Run an SOS surf and rate before and after.","Book a 5-minute weekly review with yourself."];
 MISSIONS.push(...MISSIONS2);
-function load(){for(const k of["quitvia_v3","quitvia_v2","quitvia_v1"]){try{const raw=localStorage.getItem(k);if(!raw||raw==="{}")continue;const o=JSON.parse(raw);if(!o||typeof o!=="object"||Array.isArray(o))continue;["segments","plans","checkins","cravings","lapses","missionsDone","events"].forEach(f=>{if(!Array.isArray(o[f]))o[f]=[]});o.segments=o.segments.filter(s=>s&&isFinite(s.start)&&(!s.end||s.end>=s.start));["perday","price"].forEach(f=>{o[f]=Math.min(10000,Math.max(0,+o[f]||0))});if(o.quitStart&&!o.segments.length)o.segments=[{start:o.quitStart,end:null}];o.plans=o.plans.filter(x=>x&&typeof x.cue==="string"&&typeof x.then==="string").slice(0,5);
- o.cravings=o.cravings.filter(x=>x&&isFinite(x.t)).slice(-1000).map(x=>({t:x.t,pre:x.pre>=1&&x.pre<=10?x.pre:null,post:x.post>=1&&x.post<=10?x.post:null}));o.checkins=o.checkins.filter(x=>x&&isFinite(x.t)).slice(-1000);
- o.lapses=o.lapses.filter(x=>x&&isFinite(x.t)).slice(-1000);o.missionsDone=o.missionsDone.filter(x=>isFinite(x));
- o.segments=o.segments.map(x=>({start:Math.min(x.start,Date.now()),end:x.end?Math.min(x.end,Date.now()):null})).filter(x=>!x.end||x.end>=x.start).sort((a,b)=>a.start-b.start);let lastEnd=0;o.segments=o.segments.filter(x=>{if(x.start<lastEnd)return false;lastEnd=x.end||Infinity;return true});
- if(!["yearly","monthly","lifetime"].includes(o.plan))delete o.plan;if(o.trialStarted&&(!isFinite(o.trialStarted)||o.trialStarted>Date.now()))delete o.trialStarted;o.pro=!!o.pro;o.trialUsed=!!o.trialUsed;o.subscribed=!!o.subscribed;
- let open=false;o.segments=o.segments.filter(x=>{if(!x.end){if(open)return false;open=true}return true});
+const PRODUCTS=["Cigarettes","Vaping","Both","Nicotine pouches","Oral tobacco (gutka, paan, naswar)","Shisha","Heated tobacco","Other nicotine"];
+function unitLabel(prod){return {"Cigarettes":"cigarettes","Vaping":"vape sessions","Both":"cigarettes / sessions","Nicotine pouches":"pouches","Oral tobacco (gutka, paan, naswar)":"portions","Shisha":"shisha sessions","Heated tobacco":"heated-tobacco sticks","Other nicotine":"uses"}[prod||S.product||draft.product]||"uses"}
+const clampN=(v,lo,hi,d=0)=>isFinite(+v)?Math.min(hi,Math.max(lo,+v)):d;
+const clampS=(v,n=500)=>typeof v==="string"?v.slice(0,n):"";
+function sanitize(o,stripEntitlement){
+ if(!o||typeof o!=="object"||Array.isArray(o))return null;
+ const now=Date.now();
+ ["segments","plans","checkins","cravings","lapses","missionsDone","events","lessonsDone","weeklyHistory","triggers"].forEach(f=>{if(!Array.isArray(o[f]))o[f]=[]});
+ o.segments=o.segments.filter(x=>x&&isFinite(x.start)).map(x=>({start:Math.min(x.start,now),end:x.end&&isFinite(x.end)?Math.min(x.end,now):null})).filter(x=>!x.end||x.end>=x.start).sort((a,b)=>a.start-b.start);
+ let lastEnd=0,open=false;o.segments=o.segments.filter(x=>{if(x.start<lastEnd)return false;if(!x.end){if(open)return false;open=true}lastEnd=x.end||Infinity;return true});
+ if(o.quitStart&&isFinite(o.quitStart)&&!o.segments.length)o.segments=[{start:Math.min(o.quitStart,now),end:null}];
+ delete o.quitStart;
+ o.plans=o.plans.filter(x=>x&&typeof x.cue==="string"&&typeof x.then==="string").slice(0,5).map(x=>({cue:clampS(x.cue,120),then:clampS(x.then,300)}));
+ o.cravings=o.cravings.filter(x=>x&&isFinite(x.t)&&x.t<=now).slice(-1000).map(x=>({t:x.t,pre:x.pre>=1&&x.pre<=10?Math.round(x.pre):null,post:x.post>=1&&x.post<=10?Math.round(x.post):null}));
+ const seenDay=new Set();
+ o.checkins=o.checkins.filter(x=>x&&isFinite(x.t)&&x.t<=now).slice(-1000).map(x=>({t:x.t,day:clampS(x.day,20)||new Date(x.t).toDateString(),free:x.used?false:x.free!==false,used:!!x.used,craving:x.craving>=1&&x.craving<=10?Math.round(x.craving):null,mood:x.mood>=1&&x.mood<=10?Math.round(x.mood):null})).reverse().filter(x=>{if(seenDay.has(x.day))return false;seenDay.add(x.day);return true}).reverse();
+ o.lapses=o.lapses.filter(x=>x&&isFinite(x.t)&&x.t<=now).slice(-1000).map(x=>({t:x.t,cue:clampS(x.cue,120)}));
+ o.missionsDone=[...new Set(o.missionsDone.filter(x=>isFinite(x)).map(x=>Math.round(clampN(x,0,10000))))].slice(-500);
+ o.lessonsDone=[...new Set(o.lessonsDone.filter(x=>[1,2,3,4,5,6,7,10,14,21,30,45,60,90].includes(x)))];
+ o.events=o.events.filter(x=>x&&typeof x.ev==="string"&&isFinite(x.t)).slice(-200).map(x=>({ev:clampS(x.ev,60),t:x.t}));
+ o.triggers=o.triggers.filter(x=>typeof x==="string").slice(0,3).map(x=>clampS(x,120));
+ o.weeklyHistory=o.weeklyHistory.filter(x=>x&&isFinite(x.t)&&x.t<=now).slice(-52).map(x=>({worked:clampS(x.worked,1000),hard:clampS(x.hard,1000),next:clampS(x.next,1000),t:x.t}));
+ o.weekly=o.weekly&&typeof o.weekly==="object"&&!Array.isArray(o.weekly)?{worked:clampS(o.weekly.worked,1000),hard:clampS(o.weekly.hard,1000),next:clampS(o.weekly.next,1000),t:isFinite(o.weekly.t)?Math.min(o.weekly.t,now):null}:null;
+ o.reward=o.reward&&typeof o.reward==="object"&&!Array.isArray(o.reward)?{name:clampS(o.reward.name,200),cost:clampN(o.reward.cost,0,1000000),cur:SYM[o.reward.cur]?o.reward.cur:null}:null;
+ if(o.reward&&!o.reward.name&&!o.reward.cost)o.reward=null;
+ o.perday=clampN(o.perday,0,200);o.price=clampN(o.price,0,10000);
+ o.confidence=o.confidence==null?null:clampN(o.confidence,1,10,6);
+ o.product=PRODUCTS.includes(o.product)?o.product:undefined;
+ ["why","reason","name","buddy","ttfc","past","support","readiness","lastNotify","trialBannerDay"].forEach(f=>{if(o[f]!=null)o[f]=clampS(o[f],f==="why"?500:200)});
+ if(o.readiness&&!["Quit today","Set a date within 14 days","Reduce first, then quit","Already quit","Just exploring"].includes(o.readiness))delete o.readiness;
+ o.onboarded=!!o.onboarded;o.notify=!!o.notify;o.trialUsed=!!o.trialUsed;
+ o.createdAt=isFinite(o.createdAt)?Math.min(o.createdAt,now):null;
+ o.quitDate=isFinite(o.quitDate)?clampN(o.quitDate,now-365*864e5,now+30*864e5):null;
+ o.bridgeDismissedAt=isFinite(o.bridgeDismissedAt)?Math.min(o.bridgeDismissedAt,now):0;
+ o.missionSwap=clampN(o.missionSwap,0,10000);o.openLesson=[1,2,3,4,5,6,7,10,14,21,30,45,60,90].includes(o.openLesson)?o.openLesson:null;
+ o.reduceCap=o.reduceCap==null?null:Math.round(clampN(o.reduceCap,0,200));
+ o.reminderHour=Math.round(clampN(o.reminderHour,6,23,20));
+ o.useLog=o.useLog&&typeof o.useLog==="object"&&!Array.isArray(o.useLog)?Object.fromEntries(Object.entries(o.useLog).filter(([k,v])=>k.length<=20&&isFinite(v)).slice(-90).map(([k,v])=>[k,Math.round(clampN(v,0,500))])):{};
+ if(stripEntitlement){delete o.pro;delete o.subscribed;delete o.plan;delete o.trialStarted;delete o.trialDays}
+ else{o.pro=!!o.pro;o.subscribed=!!o.subscribed;if(!["yearly","monthly","lifetime"].includes(o.plan))delete o.plan;
+  if(o.trialStarted&&(!isFinite(o.trialStarted)||o.trialStarted>now))delete o.trialStarted;
+  o.trialDays=o.trialDays==null?undefined:Math.round(clampN(o.trialDays,1,30,7))}
  if(o.country&&!COUNTRIES[o.country])o.country="XX";if(o.lang&&!LANGS[o.lang])o.lang="en";
  if(o.currency&&!SYM[o.currency])o.currency=(COUNTRIES[o.country]||COUNTRIES.XX).cur;
  if(!o.ledger||typeof o.ledger!=="object"||Array.isArray(o.ledger))o.ledger={};
- Object.keys(o.ledger).forEach(c=>{if(!SYM[c]||!isFinite(o.ledger[c])||o.ledger[c]<0)delete o.ledger[c]});
- o.ledgerDays=isFinite(o.ledgerDays)?Math.max(0,o.ledgerDays):0;{const cum=(o.segments||[]).reduce((a,x)=>a+Math.max(0,((x.end||Date.now())-x.start)/864e5),0);if(o.ledgerDays>cum)o.ledgerDays=cum}
- o.schemaVersion=3;return o}catch(e){}}return{}}
+ Object.keys(o.ledger).forEach(c=>{if(!SYM[c]||!isFinite(o.ledger[c])||o.ledger[c]<0)o.ledger[c]=undefined,delete o.ledger[c];else o.ledger[c]=Math.min(o.ledger[c],1e9)});
+ o.ledgerDays=clampN(o.ledgerDays,0,1e6);
+ const cum=o.segments.reduce((a,x)=>a+Math.max(0,((x.end||now)-x.start)/864e5),0);
+ if(o.ledgerDays>cum)o.ledgerDays=cum;
+ o.schemaVersion=3;return o}
+function load(){for(const k of["quitvia_v3","quitvia_v2","quitvia_v1"]){try{const raw=localStorage.getItem(k);if(!raw||raw==="{}")continue;const o=sanitize(JSON.parse(raw),false);if(o)return o}catch(e){}}return{}}
 let saveWarn=false;
 function toast(m){const d=document.createElement('div');d.className='toast';d.setAttribute('role','status');d.textContent=m;document.body.appendChild(d);setTimeout(()=>d.remove(),3600)}
 let persistAsked=false;function save(){try{if(!persistAsked&&navigator.storage&&navigator.storage.persist){persistAsked=true;navigator.storage.persist()}localStorage.setItem("quitvia_v3",JSON.stringify(S));saveWarn=false}catch(e){if(!saveWarn){saveWarn=true;setTimeout(()=>toast("Could not save on this device (private mode or storage full)."),50)}}}
-window.addEventListener("storage",e=>{if(e.key==="quitvia_v3"){S=load();render()}});
+window.addEventListener("storage",e=>{if(e.key==="quitvia_v3"){const ae=document.activeElement,fid=ae&&ae.id,fval=fid&&"value"in ae?ae.value:null,fss=fid&&ae.selectionStart;S=load();render();if(fid){const t=document.getElementById(fid);if(t&&"value"in t){t.value=fval;t.focus({preventScroll:true});try{t.setSelectionRange(fss,fss)}catch(err){}}}}});
 let S=load(), view="today", obStep=0, draft={}, sos={pre:null,post:null,left:180,timer:null,running:false};
 function track(ev){(S.events=S.events||[]).push({ev,t:Date.now()});S.events=S.events.slice(-200);save()}
 function fmtDays(n){try{return new Intl.NumberFormat(lang()+"-"+(S.country||draft.country||"US"),{minimumFractionDigits:1,maximumFractionDigits:1}).format(n)}catch(e){return n.toFixed(1)}}
+function humanDays(n){if(!isFinite(n)||n<=0)return"0 minutes";const mins=Math.round(n*1440);if(mins<60)return mins+(mins===1?" minute":" minutes");if(n<2){const h=Math.floor(n*24);return h+(h===1?" hour":" hours")}if(n<14)return Math.floor(n)+(Math.floor(n)===1?" day":" days");return Math.floor(n)+" days"}
+function localDateStr(off){const d=new Date();d.setDate(d.getDate()+off);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function distressCard(){const c=country();return `<div class="card distress"><span class="freetag">SUPPORT, NOT A SALES PITCH</span><h3 style="margin-top:8px">This is a hard moment. You do not have to carry it alone.</h3><p class="mut">Surf again, step outside for a short walk, drink cold water, or talk to a person now. If you feel unsafe, contact local emergency services.</p>${c.tel?`<a href="tel:${c.tel}" style="display:block;text-align:center;background:var(--soft);color:var(--deep);font-weight:750;border-radius:16px;padding:16px 18px;margin:7px 0;min-height:54px">Call ${c.quit}: ${c.show}</a>`:`<p class="mut"><b>${c.quit}: ${c.show}</b></p>`}<button class="ghost" onclick="go('sos')">Surf again — free</button></div>`}
+function shareProgress(){const txt=`I have banked ${humanDays(cumulativeDays())} nicotine-free with Quitvia and kept ${fmt(moneyKept())}. One craving at a time.`;if(navigator.share)navigator.share({title:"Quitvia",text:txt}).catch(()=>{});else if(navigator.clipboard)navigator.clipboard.writeText(txt).then(()=>toast("Copied — share it anywhere.")).catch(()=>toast(txt));else toast(txt)}
 function fmt(n){const c=S.currency||country().cur;try{return new Intl.NumberFormat(lang()+"-"+(S.country||draft.country||"US"),{style:"currency",currency:c,maximumFractionDigits:["JPY","PKR"].includes(c)?0:(Math.abs(n)<100?2:0)}).format(n||0)}catch(e){return (SYM[c]||"")+Number(n||0).toLocaleString(country().locale)}}
 function segments(){return S.segments||(S.quitStart?[{start:S.quitStart,end:null}]:[])}
 function cumulativeDays(){return segments().reduce((a,s)=>a+Math.max(0,((s.end||Date.now())-s.start)/864e5),0)}
@@ -176,15 +229,15 @@ function bankMoney(){const cur=S.currency||country().cur;S.ledger=S.ledger||{};
  S.ledgerDays=cumulativeDays()}
 function moneyNote(){const cur=S.currency||country().cur,others=Object.entries(S.ledger||{}).filter(([c,v])=>c!==cur&&v>0.005);
  if(!others.length)return"";return " · plus "+others.map(([c,v])=>{try{return new Intl.NumberFormat(country().locale,{style:"currency",currency:c,maximumFractionDigits:0}).format(v)}catch(e){return (SYM[c]||c)+Math.round(v)}}).join(" + ")+" kept earlier"}
-function go(v){if(view==="sos"&&v!=="sos"&&sos.timer){clearInterval(sos.timer);sos.timer=null;sos.running=false}view=v;try{history.pushState({v},"","#"+v)}catch(e){}render();scrollTo(0,0);const h=document.querySelector("h1,h2");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}
+function go(v){if(typeof demoTimer!=="undefined"&&demoTimer){clearInterval(demoTimer);demoTimer=null}if(view==="sos"&&v!=="sos"&&sos.timer){clearInterval(sos.timer);sos.timer=null;sos.running=false}view=v;try{history.pushState({v},"","#"+v)}catch(e){}render();scrollTo(0,0);const h=document.querySelector("h1,h2");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}}
 window.addEventListener("popstate",e=>{if(sos.timer){clearInterval(sos.timer);sos.timer=null;sos.running=false}const v=(e.state&&e.state.v)||"today";if(S.onboarded){view=v;render();scrollTo(0,0)}});
-function shell(html,nav=true){const ae=document.activeElement;const fid=ae&&ae.id?ae.id:null;const flabel=ae&&ae.getAttribute?ae.getAttribute("aria-label"):null;applyLocale();$("app").innerHTML=html+(nav||view==="sos"?"":`<button class="sosfab" onclick="go('sos')" aria-label="Craving SOS, free">SOS</button>`);$("nav").classList.toggle("hidden",!nav);const tabFor={progress:"programme",plan:"programme",lapse:"today"}[view]||view;document.querySelectorAll("nav button").forEach(b=>{b.classList.toggle("on",b.dataset.v===tabFor);if(b.dataset.v===tabFor)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});const t=fid?document.getElementById(fid):(flabel?document.querySelector("[aria-label=\""+CSS.escape(flabel)+"\"]"):null);if(t&&document.activeElement!==t&&!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))t.focus({preventScroll:true})}
+function shell(html,nav=true){const ae=document.activeElement;const fid=ae&&ae.id?ae.id:null;const flabel=ae&&ae.getAttribute?ae.getAttribute("aria-label"):null;applyLocale();$("app").innerHTML=html+(nav||view==="sos"||view==="paywall"?"":`<button class="sosfab ${!S.onboarded?"raised":""}" onclick="go('sos')" aria-label="Craving SOS, free">SOS</button>`);$("nav").classList.toggle("hidden",!nav);const tabFor={progress:"programme",plan:"programme",lapse:"today"}[view]||view;document.querySelectorAll("nav button").forEach(b=>{b.classList.toggle("on",b.dataset.v===tabFor);if(b.dataset.v===tabFor)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});const t=fid?document.getElementById(fid):(flabel?document.querySelector("[aria-label=\""+CSS.escape(flabel)+"\"]"):null);if(t&&document.activeElement!==t&&!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))t.focus({preventScroll:true})}
 function render(){activateQuitDate();if(view==="sos")return renderSOS();if(!S.onboarded)return renderOnboard();({today:renderToday,progress:renderProgress,sos:renderSOS,plan:renderPlan,programme:renderProgramme,settings:renderSettings,paywall:renderPaywall,lapse:renderLapse}[view]||renderToday)()}
 
 /* ---------- Onboarding: one question per screen ---------- */
 const STEPS=[
- {k:"product",t:"What are you quitting?",s:"Your plan adapts to the ritual, not just the nicotine.",opts:["Cigarettes","Vaping","Both","Nicotine pouches"]},
- {k:"perday",t:"How much on a typical day?",s:"A rough number is fine. For vaping, count sessions.",type:"number",def:15},
+ {k:"product",t:"What are you quitting?",s:"Your plan adapts to the ritual, not just the nicotine.",opts:PRODUCTS},
+ {k:"perday",t:"How much on a typical day?",s:"A rough number is fine — count your real units.",type:"number",def:15},
  {k:"ttfc",t:"First use after waking?",s:"This tells us how strong the morning pull is — it shapes your plan, it is not a diagnosis.",opts:["Within 5 minutes","6–30 minutes","31–60 minutes","After an hour"]},
  {k:"readiness",t:"Where are you today?",s:"No forced quit date. Honest beats heroic.",opts:["Quit today","Set a date within 14 days","Reduce first, then quit","Already quit","Just exploring"]},
  {k:"triggers",t:"Your three hardest moments",s:"Pick up to three. We turn each into an if-then plan.",multi:null,max:3},
@@ -199,20 +252,23 @@ function renderOnboard(){
  <p class="mut">Not a streak counter. A personal coping system: urge-surfing when a craving hits, if-then plans for your hardest moments, progress that never resets to zero.</p>
  <div class="card"><h3>How it works</h3><ul><li><b>SOS is always free</b> — offline, one tap, no account.</li><li>Your answers visibly build your plan. Nothing is asked twice.</li><li>A slip is data, not erasure. Your free days still count.</li></ul></div>
  <div class="card"><label for="country-sel">Country — detected from your device, change anytime. We never use GPS.</label>
- <select id="country-sel" onchange="draft.country=this.value;draft.currency=COUNTRIES[this.value].cur;draft.lang=COUNTRIES[this.value].lang;render()">${Object.entries(COUNTRIES).map(([k,v])=>`<option value="${k}" ${(draft.country||detectCountry())===k?"selected":""}>${v.name} · ${v.cur}</option>`).join("")}</select>
- <label for="lang-sel">Language</label><select id="lang-sel" onchange="draft.lang=this.value;render()">${Object.entries(LANGS).map(([k,v])=>`<option value="${k}" ${(draft.lang||country().lang)===k?"selected":""}>${v}</option>`).join("")}</select>
+ <select id="country-sel" onchange="draft.country=this.value;draft.currency=COUNTRIES[this.value].cur;if(!draft.lang)draft.lang=COUNTRIES[this.value].lang;render()">${Object.entries(COUNTRIES).map(([k,v])=>`<option value="${k}" ${(draft.country||detectCountry())===k?"selected":""}>${v.name} · ${v.cur}</option>`).join("")}</select>
+ <label for="lang-sel">Language (menu labels; programme English for now)</label><select id="lang-sel" onchange="draft.lang=this.value;render()">${Object.entries(LANGS).map(([k,v])=>`<option value="${k}" ${(draft.lang||country().lang)===k?"selected":""}>${v}</option>`).join("")}</select>
  <p class="mut small">Menu labels are translated in the languages above; programme screens are English for now while full translation is in progress. Dates, numbers and currency follow your country.</p><p class="mut small">Support in ${country().name}: <b>${country().quit} ${country().show}</b>. ${country().note}</p></div>
- <label class="card" style="display:flex;gap:12px;align-items:center"><input id="age18" type="checkbox" style="width:26px;height:26px;margin:0" onchange="document.getElementById('start-btn').disabled=!this.checked"><span>I am 18 or older</span></label><button id="start-btn" disabled onclick="draft.country=draft.country||detectCountry();draft.currency=draft.currency||COUNTRIES[draft.country].cur;draft.lang=draft.lang||COUNTRIES[draft.country].lang;obStep=1;render()">Build my plan — about 2 minutes</button>
+ <div class="card"><label for="name-in">Your name (optional)</label><input id="name-in" value="${esc(draft.name||"")}" placeholder="Only used to greet you" onchange="draft.name=this.value.trim()"></div>
+ <label class="card" style="display:flex;gap:12px;align-items:center"><input id="age18" type="checkbox" style="width:26px;height:26px;margin:0" onchange="document.getElementById('start-btn').disabled=!this.checked"><span>I am 18 or older</span></label>
+ <button class="plain" onclick="draft.underAge=!draft.underAge;render()">I am under 18</button>
+ ${draft.underAge?`<div class="card distress"><h3>Help that fits your age</h3><p class="mut">Quitvia is for adults, so there is no plan or paywall here. You can still get free, confidential help: <b>${country().quit} ${country().show}</b>${country().tel?` — <a href="tel:${country().tel}">call now</a>`:""}. A clinician, pharmacist or trusted adult can also help you stop safely.</p></div>`:""}<button id="start-btn" disabled onclick="draft.country=draft.country||detectCountry();draft.currency=draft.currency||COUNTRIES[draft.country].cur;draft.lang=draft.lang||COUNTRIES[draft.country].lang;obStep=1;render()">Build my plan — about 2 minutes</button>
  <p class="mut small">Built on ACT/CBT principles. Behavioural support, not medical treatment and no cure guarantee. Talk to a clinician, pharmacist or local quitline about nicotine replacement or medication, especially if pregnant, under 18, or managing a health condition.</p>`,false);return}
  if(obStep>STEPS.length)return renderPlanPreview();
  const st=STEPS[obStep-1];
  let body="";
  if(st.opts)body=st.opts.map((o,i)=>`<button class="choice ${draft[st.k]===o?"sel":""}" aria-pressed="${draft[st.k]===o}" onclick="pickIdx(${i})">${esc(o)}<span>${draft[st.k]===o?"✓":"›"}</span></button>`).join("");
  if(st.k==="triggers"){st.multi=[...new Set([...country().triggers,...TRIGGERS])];draft.triggers=draft.triggers||[];body=`<p class="mut small" aria-live="polite">${draft.triggers.length} of 3 chosen${draft.trigMsg?" — "+esc(draft.trigMsg):""}</p>`+st.multi.map((o,i)=>`<button class="choice ${draft.triggers.includes(o)?"sel":""}" aria-pressed="${draft.triggers.includes(o)}" onclick="pickMultiIdx(${i})">${esc(o)}<span>${draft.triggers.includes(o)?"✓":""}</span></button>`).join("")}
- if(st.type==="number")body=`<label for="in" class="small mut">${st.t}</label><input id="in" type="number" min="1" max="200" value="${draft[st.k]||st.def}">`;
+ if(st.type==="number")body=`<label for="in" class="small mut">${st.t} (${unitLabel(draft.product)} per day)</label><input id="in" type="number" min="1" max="200" value="${draft[st.k]||st.def}">`;
  if(st.type==="text")body=`<label for="in" class="small mut">Your why</label><textarea id="in" rows="3" placeholder="${esc(st.ph)}">${esc(draft.why||"")}</textarea>`;
  if(st.type==="range")body=`<div class="big" id="conf">${draft.confidence||6}/10</div><input id="in" type="range" aria-label="Confidence today, 1 to 10" min="1" max="10" value="${draft.confidence||6}" oninput="$('conf').textContent=this.value+'/10'">`;
- if(st.type==="spend")body=`<label for="cur">Currency</label><select id="cur" onchange="draft.currency=this.value;draft.price=DEFPRICE[this.value]??0.75;render()">${Object.keys(SYM).map(c=>`<option ${(draft.currency||country().cur)===c?"selected":""}>${c}</option>`).join("")}</select><label for="in">Cost per cigarette / session / pouch</label><input id="in" type="number" step="any" min="0" value="${draft.price??(DEFPRICE[draft.currency||country().cur]??0.75)}"><p class="mut small">Pre-filled with a rough local price — edit it to yours; money-kept is only as honest as this number.</p>`;
+ if(st.type==="spend")body=`<label for="cur">Currency</label><select id="cur" onchange="draft.currency=this.value;draft.price=DEFPRICE[this.value]??0.75;render()">${Object.keys(SYM).map(c=>`<option ${(draft.currency||country().cur)===c?"selected":""}>${c}</option>`).join("")}</select><label for="in">Cost per ${unitLabel(draft.product).replace(/s$/,"")}</label><input id="in" type="number" step="any" min="0" value="${draft.price??(DEFPRICE[draft.currency||country().cur]??0.75)}"><p class="mut small">Pre-filled with a rough local price — edit it to yours; money-kept is only as honest as this number.</p>`;
  shell(`<p class="eyebrow">Step ${obStep} of ${STEPS.length}</p><div class="progress" role="progressbar" aria-label="Onboarding progress" aria-valuemin="1" aria-valuemax="${STEPS.length}" aria-valuenow="${obStep}"><i style="width:${obStep/STEPS.length*100}%"></i></div>
  <h2>${st.t}</h2><p class="mut">${st.s}</p>${body}
  <button onclick="nextStep()">Continue</button>${obStep>1?`<button class="plain" onclick="obStep--;render()">Back</button>`:""}`,false)}
@@ -233,9 +289,10 @@ function renderPlanPreview(){if(!draft._pv){draft._pv=1;track("plan_view")}const
  <p class="mut small">Specific if-then plans, based on ACT/CBT principles. Edit any time.</p></div>
  <div class="card"><h3>Your first 7 days</h3><div class="planmap">${["Survive","Cues","Morning","Meals","Stress","Social","Review"].map((d,i)=>`<div>D${i+1}<br>${d}</div>`).join("")}</div><p class="mut small">Free Kickstart. Pro continues the map to Day 90 — rescue is never locked.</p></div>
  <div class="card"><span class="freetag">TRY IT NOW · FREE FOREVER</span><h3 style="margin-top:8px">60-second SOS demo</h3><p class="mut">A shortened taste of the real 3-minute SOS you will use in a craving. No account, never paywalled; offline after first load.</p><div class="demo-wave" id="demo-wave">Ready when you are</div><button class="ghost" id="demo-btn" onclick="sosDemo()">Start 60-second demo</button></div>
- ${draft.readiness==="Set a date within 14 days"?`<div class="card"><label for="quit-date">Your quit date (within 14 days)</label><input id="quit-date" type="date" min="${new Date(Date.now()+864e5).toISOString().slice(0,10)}" max="${new Date(Date.now()+14*864e5).toISOString().slice(0,10)}" value="${new Date(Date.now()+trialDays()*864e5).toISOString().slice(0,10)}"><p class="mut small">Until then Quitvia is in preparation mode — money and free days start counting on your quit date, not before.</p></div>`:""}
+ ${draft.readiness==="Set a date within 14 days"?`<div class="card"><label for="quit-date">Your quit date (within 14 days)</label><input id="quit-date" type="date" min="${localDateStr(1)}" max="${localDateStr(14)}" value="${localDateStr(7)}"><p class="mut small">Until then Quitvia is in preparation mode — money and free days start counting on your quit date, not before.</p></div>`:""}
  ${draft.readiness==="Already quit"?`<div class="card"><label for="quit-ago">How many days ago did you quit?</label><input id="quit-ago" type="number" min="0" max="365" value="1"><p class="mut small">Your banked days count from then — cumulative, never reset.</p></div>`:""}
- ${(draft.readiness==="Just exploring"||draft.readiness==="Reduce first, then quit")?`<div class="card"><h3>No forced quit date</h3><p class="mut">You start in preparation mode: SOS, plans and missions work now; the free-days and money counters start when you tap “Start my quit” on Today. Nothing is faked in the meantime.</p></div>`:""}
+ ${draft.readiness==="Reduce first, then quit"?`<div class="card"><h3>Reduce first, honestly</h3><label for="reduce-cap">Daily cap (${unitLabel(draft.product)})</label><input id="reduce-cap" type="number" min="0" max="200" value="${draft.reduceCap??Math.max(1,Math.ceil((draft.perday||15)*0.8))}"><p class="mut">Log use each day against the cap. A gentle taper: lower the cap by about 10% each week when it feels steady. Reducing is preparation — free days and money start when you quit, nothing is inflated.</p></div>`:""}
+ ${(draft.readiness==="Just exploring")?`<div class="card"><h3>No forced quit date</h3><p class="mut">You start in preparation mode: SOS, plans and missions work now; the free-days and money counters start when you tap “Start my quit” on Today. Nothing is faked in the meantime.</p></div>`:""}
  ${draft.ttfc==="Within 5 minutes"?`<div class="card"><h3>Your morning pull is the first battle</h3><p class="mut">First use within 5 minutes means mornings need a plan before willpower: shower first, phone outside the bedroom, nicotine replacement discussion with a pharmacist or quitline is especially worth having.</p></div>`:""}
  ${(draft.support||"").includes("NRT")?`<div class="card"><h3>Medication info, honestly</h3><p class="mut">Quitvia never prescribes or doses. ${country().tel?`Call ${country().quit}: ${country().show}`:"Ask a pharmacist or clinician"} about nicotine replacement or medication options for you.</p></div>`:""}
  <div class="card"><h3>Support that tapers, not nags</h3><p class="mut">In-app reminders on Today (morning plan, evening check-in) that taper over 12 months. This web preview cannot guarantee background notifications — it reminds you when you open Quitvia, and only notifies if you allow it. The iOS app schedules real local notifications.</p>
@@ -244,20 +301,22 @@ function renderPlanPreview(){if(!draft._pv){draft._pv=1;track("plan_view")}const
  <button onclick="finishOnboard()">Start Day 1 — SOS free forever</button>
  <button class="plain" onclick="obStep=1;render()">Change answers</button>`,false)}
 let demoTimer=null;
-function sosDemo(){track("sos_demo_start");const w=$("demo-wave"),b=$("demo-btn");if(!w)return;let left=60;b.disabled=true;
+function sosDemo(){track("sos_demo_start");const w=$("demo-wave"),b=$("demo-btn");if(!w)return;const endAt=Date.now()+60000;b.disabled=true;
  const phases=[[60,"Notice the urge. You do not have to obey it."],[45,"Breathe in slowly… and out."],[30,"Name it: \u201cI am having the thought that I need one.\u201d"],[15,"Watch it peak and pass, like a wave."],[0,"Done. That is urge surfing — free, every time."]];
- const paint=()=>{const ph=phases.find(x=>left>=x[0])||phases[4];w.textContent=left>0?left+"s · "+ph[1]:ph[1];w.classList.toggle("breathe",left>0&&Math.floor(left/4)%2===0);b.textContent=left>0?"Surfing… "+left+"s":"Demo complete ✓"};
- paint();clearInterval(demoTimer);demoTimer=setInterval(()=>{left--;paint();if(left<=0){clearInterval(demoTimer);draft.sosDemoDone=true;track("sos_demo_complete");toast("SOS demo done. It stays free forever.")}},1000)}
+ const paint=()=>{const left=Math.max(0,Math.ceil((endAt-Date.now())/1000));const ph=phases.find(x=>left>=x[0])||phases[4];if(!$("demo-wave")){clearInterval(demoTimer);demoTimer=null;return}w.textContent=left>0?left+"s · "+ph[1]:ph[1];w.classList.toggle("breathe",left>0&&Math.floor(left/4)%2===0);b.textContent=left>0?"Surfing… "+left+"s":"Demo complete ✓";if(left<=0){clearInterval(demoTimer);demoTimer=null;draft.sosDemoDone=true;track("sos_demo_complete");toast("SOS demo done. It stays free forever.")}};
+ paint();clearInterval(demoTimer);demoTimer=setInterval(paint,250)}
+
 function askNotify(){if(!("Notification"in window))return toast("Notifications are not available in this browser. In-app reminders on Today still work.");
  Notification.requestPermission().then(p=>{draft.notify=p==="granted";if(S.onboarded){S.notify=draft.notify;save();render()}toast(draft.notify?"On. Morning-plan and evening check-in reminders appear on Today and notify once a day when you open Quitvia after 6pm or before noon. Control it in Settings.":"No problem — in-app reminders and SOS still work.")})}
 function finishOnboard(){const now=Date.now();let segments=[{start:now,end:null}],quitDate=null;
  if(draft.readiness==="Set a date within 14 days"){const v=($("quit-date")||{}).value;quitDate=v?new Date(v+"T08:00:00").getTime():now+7*864e5;quitDate=Math.min(now+14*864e5,Math.max(now+36e5,quitDate));segments=[]}
  else if(draft.readiness==="Already quit"){const ago=Math.min(365,Math.max(0,+((($("quit-ago")||{}).value)||0)));segments=[{start:now-ago*864e5,end:null}]}
  else if(draft.readiness==="Just exploring"||draft.readiness==="Reduce first, then quit"){segments=[]}
+ if(draft.readiness==="Reduce first, then quit")draft.reduceCap=Math.round(clampN((($("reduce-cap")||{}).value),0,200,Math.max(1,Math.ceil((draft.perday||15)*0.8))));
  let plans=ifThens(draft.triggers);
  if(draft.ttfc==="Within 5 minutes"&&!plans.some(p=>p.cue==="First thing in the morning"))plans=[{cue:"First thing in the morning",then:REPLACEMENTS["First thing in the morning"]},...plans].slice(0,3);
  S={...draft,country:draft.country||detectCountry(),lang:draft.lang||country().lang,currency:draft.currency||country().cur,onboarded:true,createdAt:now,quitDate,segments,plans,
- checkins:S.checkins||[],cravings:S.cravings||[],lapses:S.lapses||[],missionsDone:S.missionsDone||[],lessonsDone:S.lessonsDone||[],ledger:S.ledger||{},ledgerDays:S.ledgerDays||0,reward:S.reward||null,weekly:S.weekly||null,weeklyHistory:S.weeklyHistory||[],pro:!!S.pro,trialUsed:!!S.trialUsed,subscribed:!!S.subscribed,trialStarted:S.trialStarted,plan:S.plan,events:S.events||[]};delete S.trigMsg;save();track("onboarding_complete");view="paywall";render();toast("Day 1 started. SOS is free, always — Pro is optional.")}
+ checkins:S.checkins||[],cravings:S.cravings||[],lapses:S.lapses||[],missionsDone:S.missionsDone||[],lessonsDone:S.lessonsDone||[],ledger:S.ledger||{},ledgerDays:S.ledgerDays||0,reward:S.reward||null,weekly:S.weekly||null,weeklyHistory:S.weeklyHistory||[],pro:!!S.pro,trialUsed:!!S.trialUsed,subscribed:!!S.subscribed,trialStarted:S.trialStarted,plan:S.plan,events:S.events||[],name:draft.name||S.name||"",buddy:S.buddy||"",reminderHour:S.reminderHour||20,useLog:S.useLog||{},reduceCap:draft.reduceCap??S.reduceCap??null};delete S.trigMsg;save();track("onboarding_complete");view="paywall";render();toast("Day 1 started. SOS is free, always — Pro is optional.")}
 function activateQuitDate(){if(S.onboarded&&S.quitDate&&S.quitDate<=Date.now()&&!segments().some(x=>!x.end)){
  S.segments=[...(S.segments||[]),{start:S.quitDate,end:null}];S.quitDate=null;S.readiness="Quit today";save();track("quit_date_activated")}}
 function startQuitNow(){S.segments=segments();if(!S.segments.some(x=>!x.end))S.segments.push({start:Date.now(),end:null});S.quitDate=null;S.readiness="Quit today";save();track("quit_started");render()}
@@ -278,24 +337,54 @@ function doLapse(){const now=Date.now(),wasQuit=segments().some(x=>!x.end);
  save();track(wasQuit?"lapse_recovered":"lapse_prep");go("today")}
 function renderPlan(){shell(`<p class="eyebrow">My plan</p><h1>Specific beats strong.</h1>
  <div class="card"><h3>If-then plans</h3>${(S.plans||[]).map((p,i)=>`<label for="plan-${i}">If ${esc(p.cue.toLowerCase())}, then I…</label><input id="plan-${i}" value="${esc(p.then)}">`).join("")||"<p class='mut'>No plans yet.</p>"}${(S.plans||[]).length?`<button class="ghost" onclick="savePlans()">Save plans</button>`:`<label for="new-cue">Add your hardest moment</label><select id="new-cue">${[...new Set([...country().triggers,...TRIGGERS])].map(t=>`<option>${esc(t)}</option>`).join("")}</select><label for="new-then">Then I will…</label><input id="new-then" placeholder="open SOS, water, walk for two minutes"><button class="ghost" onclick="S.plans=[{cue:$('new-cue').value,then:$('new-then').value.trim()||'open SOS and delay ten minutes'}];save();render()">Add plan</button>`}</div>
- <div class="card"><h3>Reminders that taper</h3><p class="mut">In-app on Today: morning plan + evening check-in in the first two weeks, then daily, weekly, and monthly identity check-ins. This web preview reminds you when you open Quitvia — it cannot promise background delivery. The iOS app schedules local notifications.</p>
+ <div class="card"><h3>Reminders that taper</h3><p class="mut">In-app on Today: daily for the first 30 days, every other day to Day 90, then weekly. The banner label always matches the real cadence. This web preview reminds you when you open Quitvia — it cannot promise background delivery. The iOS app schedules local notifications.</p>
  <button class="ghost" onclick="askNotify()">Notification permission</button></div>
  <div class="card"><h3>Medication, honestly</h3><p class="mut">For many adults who smoke, combination nicotine replacement (patch plus a fast-acting form) works better than a single form. Quitvia does not choose or dose it for you — a pharmacist or clinician can, especially if you are pregnant, under 18, vape-only, or take other medication.</p></div>
  ${S.why?`<div class="card"><h3>Your why</h3><p>“${esc(S.why)}”</p></div>`:""}`)}
 function renderSettings(){shell(`<p class="eyebrow">You</p><h1>Your data stays yours.</h1>
  <div class="card"><h3>Country & language</h3><label for="set-country">Country</label><select id="set-country" onchange="bankMoney();const nc=COUNTRIES[this.value].cur;if(nc!==S.currency)S.price=DEFPRICE[nc]??S.price;S.country=this.value;S.currency=nc;save();render()">${Object.entries(COUNTRIES).map(([k,v])=>`<option value="${k}" ${(S.country||detectCountry())===k?"selected":""}>${v.name} · ${v.cur}</option>`).join("")}</select>
-<label for="set-lang">Language</label><select id="set-lang" onchange="S.lang=this.value;save();render()">${Object.entries(LANGS).map(([k,v])=>`<option value="${k}" ${lang()===k?"selected":""}>${v}</option>`).join("")}</select>
+<label for="set-lang">Language (menu labels; programme English for now)</label><select id="set-lang" onchange="S.lang=this.value;save();render()">${Object.entries(LANGS).map(([k,v])=>`<option value="${k}" ${lang()===k?"selected":""}>${v}</option>`).join("")}</select>
 <p class="mut small">Menu labels are translated; programme screens are English for now. Support: <b>${country().quit} ${country().show}</b>. ${country().legal}</p>
 <label for="perday-edit">Per day</label><input id="perday-edit" type="number" min="1" max="200" value="${S.perday||""}"><label for="price-edit">Cost each (${esc(S.currency||country().cur)})</label><input id="price-edit" type="number" min="0" step="any" value="${S.price??""}"><button class="ghost" onclick="bankMoney();S.perday=Math.min(200,Math.max(1,+$('perday-edit').value||S.perday||1));S.price=$('price-edit').value===''?S.price:Math.min(10000,Math.max(0,+$('price-edit').value||0));save();render()">Save amounts</button><p class="mut small">Changing country or amounts never revalues money already kept — past savings stay banked in their original currency.</p><p class="mut small">${proActive()?`Pro active (${esc(S.plan||"trial")}${S.plan!=="lifetime"&&S.trialStarted&&!S.subscribed?", mock trial ends "+new Date(S.trialStarted+(S.trialDays||7)*864e5).toLocaleDateString(country().locale):""}).`:"Free plan — SOS, tracker and Kickstart stay free."}</p><button class="ghost" onclick="go('paywall')">${proActive()?"Manage Pro":S.trialUsed?"See Pro plans":`See Pro — ${trialDays()} days free`}</button><button class="ghost" onclick="askNotify()">${S.notify?"Reminders on — tap to re-check permission":"Turn on gentle reminders"}</button><label for="why-edit">Your why</label><input id="why-edit" value="${esc(S.why||"")}"><button class="ghost" onclick="S.why=document.getElementById('why-edit').value.trim();save();render()">Save why</button></div>
-<div class="card"><p class="mut">Stored on this device in this preview. No account, no ads, no location tracking.</p>
+<div class="card"><h3>Your plan inputs</h3>
+ <label for="set-product">Product</label><select id="set-product" onchange="bankMoney();S.product=this.value;save();render()">${PRODUCTS.map(x=>`<option ${S.product===x?"selected":""}>${esc(x)}</option>`).join("")}</select>
+ <label for="set-readiness">Where are you today?</label><select id="set-readiness" onchange="S.readiness=this.value;save();render()">${["Quit today","Set a date within 14 days","Reduce first, then quit","Already quit","Just exploring"].map(x=>`<option ${S.readiness===x?"selected":""}>${x}</option>`).join("")}</select>
+ <p class="mut small">Hardest moments (up to 3) — your if-then plans rebuild from these.</p><div class="chips">${[...new Set([...country().triggers,...TRIGGERS])].map(t=>`<button class="chip ${(S.triggers||[]).includes(t)?"sel":""}" aria-pressed="${(S.triggers||[]).includes(t)}" onclick="toggleTriggerSetting('${t.replace(/'/g,"\\'")}')">${esc(t)}</button>`).join("")}</div>
+ <label for="buddy-edit">Buddy (name only — Quitvia never messages them)</label><input id="buddy-edit" value="${esc(S.buddy||"")}" placeholder="e.g. Sam"><button class="ghost" onclick="S.buddy=$('buddy-edit').value.trim().slice(0,200);save();render()">Save buddy</button>
+ <label for="reminder-hour">Evening check-in reminder from</label><select id="reminder-hour" onchange="S.reminderHour=+this.value;save();render()">${[17,18,19,20,21,22].map(h=>`<option value="${h}" ${(S.reminderHour||20)===h?"selected":""}>${h}:00</option>`).join("")}</select>
+ ${S.readiness==="Reduce first, then quit"?`<label for="cap-edit">Daily cap (${unitLabel()})</label><input id="cap-edit" type="number" min="0" max="200" value="${S.reduceCap??""}"><button class="ghost" onclick="S.reduceCap=Math.round(clampN($('cap-edit').value,0,200));save();render()">Save cap</button>`:""}
+ </div>
+ <div class="card"><p class="mut">Stored on this device in this preview. No account, no ads, no location tracking. Export a backup before deleting — deletion cannot be undone.</p>
  <button class="ghost" onclick="exportData()">Export my data (JSON backup)</button><label for="import-file">Restore a backup</label><input id="import-file" type="file" accept="application/json,.json" onchange="importData(this)">
- <button class="ghost" onclick="toast('Safari Share → Add to Home Screen. Quitvia then opens full-screen and works offline.')">Install on home screen</button>
+ <button class="ghost" onclick="installApp()">Install on home screen</button>
  <button class="warn" onclick="resetAll()">Delete all data and restart</button></div>
  <div class="card"><h3>Support</h3><p class="mut">If quitting feels unsafe, or withdrawal is severe, contact a clinician or your local stop-smoking service. In an emergency, call your local emergency number.</p>
  <p><a class="tap" href="legal.html">Privacy · Terms · Health disclaimer</a></p></div>`)}
-function exportData(){const env={schemaVersion:3,exportedAt:new Date().toISOString(),platform:"pwa",state:S};const u=URL.createObjectURL(new Blob([JSON.stringify(env,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=u;a.download="quitvia-my-data.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),4000)}
-function importData(input){const f=input.files&&input.files[0];if(!f)return;f.text().then(t=>{let o;try{o=JSON.parse(t)}catch(e){toast("That file is not valid Quitvia JSON.");return}const st=o&&o.state?o.state:o;if(!st||typeof st!=="object"||Array.isArray(st)){toast("No Quitvia data found in that file.");return}if(!confirm("Replace data on this device with the imported backup? Export first if unsure."))return;try{localStorage.setItem("quitvia_v3",JSON.stringify(st))}catch(e){toast("Could not save import.");return}S=load();save();toast("Backup restored. Welcome back.");view="today";render()}).catch(()=>toast("Could not read that file."))}
-function resetAll(){if(confirm("Delete all Quitvia data on this device?")){try{localStorage.removeItem("quitvia_v3");localStorage.removeItem("quitvia_v2");localStorage.removeItem("quitvia_v1")}catch(e){}S={};draft={};obStep=0;render()}}
+function toggleTriggerSetting(t){S.triggers=S.triggers||[];if(S.triggers.includes(t))S.triggers=S.triggers.filter(x=>x!==t);else if(S.triggers.length>=3)return toast("That is 3 of 3 — deselect one first.");else S.triggers=[...S.triggers,t];S.plans=ifThens(S.triggers);save();render()}
+let deferredInstall=null;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e});
+function installApp(){if(deferredInstall){deferredInstall.prompt();return}const ua=navigator.userAgent||"";toast(/iPhone|iPad|iPod/.test(ua)?"Safari Share → Add to Home Screen. Quitvia then opens full-screen and works offline.":/Android/.test(ua)?"Chrome menu (⋮) → Install app / Add to Home screen.":"Browser menu → Install Quitvia, or bookmark this page. SOS works offline after first load.")}
+function exportData(){const env={app:"quitvia",schemaVersion:3,exportedAt:new Date().toISOString(),platform:"pwa",state:S};const u=URL.createObjectURL(new Blob([JSON.stringify(env,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=u;a.download="quitvia-my-data.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+function importData(input){const f=input.files&&input.files[0];if(!f)return;
+ if(f.size>1000000)return toast("That backup is over 1 MB — not a Quitvia export.");
+ f.text().then(t=>{let o;try{o=JSON.parse(t)}catch(e){toast("That file is not valid Quitvia JSON.");return}
+  if(!o||typeof o!=="object"||Array.isArray(o))return toast("No Quitvia data found in that file.");
+  let st;
+  if(o.state){if(o.app&&o.app!=="quitvia")return toast("That file is from another app.");
+   if(![1,2,3].includes(o.schemaVersion))return toast("Unsupported backup version.");
+   if(o.platform&&o.platform!=="pwa")return toast("That backup is for the "+o.platform+" app — import it there.");
+   st=o.state}
+  else st=o;
+  if(!st||typeof st!=="object"||Array.isArray(st)||!Object.keys(st).length)return toast("No Quitvia data found in that file.");
+  const known=["onboarded","product","segments","checkins","cravings","country","perday","plans","lapses"];
+  if(!known.some(k=>k in st))return toast("That does not look like a Quitvia backup.");
+  // Entitlement is never imported: Pro comes from the store, not a file.
+  // trialUsed is kept so a restore cannot mint a second free trial.
+  const clean=sanitize(JSON.parse(JSON.stringify(st)),true);
+  if(!confirm("Replace data on this device with the imported backup? Export first if unsure. Pro status is not imported."))return;
+  S=clean;save();toast("Backup restored. Welcome back.");view="today";render()}).catch(()=>toast("Could not read that file."))}
+
+function resetAll(){if(confirm("Export a backup first? OK exports and stops; Cancel continues to the delete step.")){exportData();return}
+ if(confirm("Delete all Quitvia data on this device? This cannot be undone.")){try{localStorage.removeItem("quitvia_v3");localStorage.removeItem("quitvia_v2");localStorage.removeItem("quitvia_v1")}catch(e){}S={};draft={};obStep=0;ci={used:null,craving:null,mood:null};render()}}
 /* ===== v3 council: Free = rescue + tracker. Pro = coach + programme + insight ===== */
 /* Round6 experiment flags — DEFAULT is approved pricing/trial. Variant only
    via ?exp=india249 or ?exp=trial14 (test cohort), never silently. */
@@ -324,49 +413,59 @@ function renderProgramme(){const cum=cumulativeDays(),day=Math.min(proActive()?9
  <p class="mut">${proActive()?"Full 30/90-day programme unlocked. One lesson, one mission, one review at a time.":"Days 1–7 are fully free. Pro continues to Day 90 with lessons, insights and weekly reviews — rescue is never locked."}</p>
  <div class="hero"><div class="row"><div><div class="stat">Day ${day}</div><span class="mut">of ${proActive()?90:7}</span></div><div><div class="stat">${fmtDays(cum)}</div><span class="mut">cumulative free days</span></div></div>
  <div class="bar" style="margin-top:14px"><i style="width:${Math.min(100,day/(proActive()?90:7)*100)}%"></i></div></div>
- ${LESSONS.map((l,i)=>{const locked=l[4]&&!proActive();const done=(S.lessonsDone||[]).includes(l[0]);const open=S.openLesson===l[0];const due=Math.floor(cum)+1>=l[0];
+ ${LESSONS.filter(l=>!(l[4]&&!proActive())).map((l,i)=>{const locked=false;const done=(S.lessonsDone||[]).includes(l[0]);const open=S.openLesson===l[0];const due=Math.floor(cum)+1>=l[0];
  return `<div class="card lesson"><div class="num">${done?"✓":locked?"—":l[0]}</div><div style="flex:1"><span class="${locked?"protag":"freetag"}">${locked?"PRO":l[1].toUpperCase()+" · FREE"}${due&&!done?" · DUE":""}</span><h3 style="margin-top:6px">${l[2]}</h3><p class="mut">${locked?"Unlocks with Pro — rescue and Kickstart stay free.":l[3]}</p>${locked?"":`<button class="ghost" onclick="S.openLesson=S.openLesson===${l[0]}?null:${l[0]};save();render()">${open?"Close lesson":"Open 90-second lesson"}</button>${open?`<div class="lesson-body"><p>${l[5]}</p><p><b>${l[6]}</b></p><button onclick="toggleLesson(${l[0]})">${done?"Done ✓ — tap to undo":"Mark lesson done"}</button></div>`:""}`}</div></div>`}).join("")}
+ ${!proActive()&&LESSONS.some(l=>l[4])?`<div class="card lock"><span class="protag">PRO</span><h3 style="margin-top:8px">Days 10–90 lessons</h3><p class="mut">${LESSONS.filter(l=>l[4]).map(l=>"Day "+l[0]+" "+esc(l[2])).join(" · ")}. Day 7 stays free — your first weekly review and first reward are free too.</p><button onclick="go('paywall')">${S.trialUsed?"See Pro plans":"See Pro — "+trialDays()+" days free"}</button></div>`:""}
+ ${cumulativeDays()>=(proActive()?90:7)?`<div class="card"><span class="freetag">GRADUATION · MAINTENANCE</span><h3 style="margin-top:8px">${proActive()?"90 days: maintenance mode":"Kickstart complete: maintenance mode"}</h3><p class="mut">Guard the routines, keep SOS in reach, review monthly. ${proActive()?"":"Pro continues coaching to Day 90 if you want it — maintenance itself stays free."}</p></div>`:""}
  <button class="ghost" onclick="go('progress')">Progress & milestones</button><button class="ghost" onclick="go('plan')">My if-then plans & reminders</button>`)}
-function reminderBanner(cum,preQuit){const h=new Date().getHours();
- const taper=cum<14?"daily":cum<90?"weekly":"monthly";
- if(preQuit)return"";
- if(h>=18&&!checkedToday()){maybeNotify("evening","Evening check-in — 10 seconds. Your cumulative days are banked either way.");
-  return `<div class="card"><span class="freetag">REMINDER · ${taper.toUpperCase()}</span><h3 style="margin-top:8px">Evening check-in</h3><p class="mut">10 seconds below. A slip today does not erase your ${fmtDays(cum)} cumulative days.</p></div>`}
+function reminderBanner(cum,preQuit){const h=new Date().getHours(),d=Math.floor(cum);
+ const due=cum<=30||(cum<=90?d%2===0:d%7===0);
+ const taper=cum<=30?"daily":cum<=90?"every other day":"weekly";
+ if(preQuit||!due)return"";
+ if(h>=(S.reminderHour||20)-2&&!checkedToday()){maybeNotify("evening","Evening check-in — 10 seconds. Your cumulative days are banked either way.");
+  return `<div class="card"><span class="freetag">REMINDER · ${taper.toUpperCase()}</span><h3 style="margin-top:8px">Evening check-in</h3><p class="mut">10 seconds below. A slip today does not erase your ${humanDays(cum)} cumulative.</p></div>`}
  if(h<12&&(S.plans||[]).length){maybeNotify("morning","Morning plan: "+S.plans[0].cue+" — "+S.plans[0].then);
   return `<div class="card"><span class="freetag">REMINDER · ${taper.toUpperCase()}</span><h3 style="margin-top:8px">Today's hardest moment</h3><p class="mut">If ${esc(S.plans[0].cue.toLowerCase())}, then I ${esc(S.plans[0].then)}.</p></div>`}
  return""}
+
 function maybeNotify(kind,body){if(!S.notify||!("Notification"in window)||Notification.permission!=="granted")return;
  const k=kind+"-"+todayKey();if(S.lastNotify===k)return;S.lastNotify=k;save();
  try{new Notification("Quitvia",{body})}catch(e){}}
 function renderToday(){const cum=cumulativeDays(),cur=currentDays(),preQuit=!segments().some(x=>!x.end),day=Math.floor(cur)+1,mi=(Math.floor(cum)+(S.missionSwap||0))%MISSIONS.length;
  const trialDay=S.trialStarted?Math.floor((Date.now()-S.trialStarted)/864e5)+1:0;
- const showTrialBanner=proActive()&&!S.subscribed&&S.plan!=="lifetime"&&trialDay>=trialDays()-2&&trialDay<=trialDays()&&S.trialBannerDay!==todayKey();
+ const td=S.trialDays||7;const showTrialBanner=proActive()&&!S.subscribed&&S.plan!=="lifetime"&&trialDay>=td-2&&trialDay<=td&&S.trialBannerDay!==todayKey();
  const lapseToday=(S.lapses||[]).some(l=>new Date(l.t).toDateString()===new Date().toDateString());
  const showBridge=!proActive()&&cum>=7&&cum<=21&&!preQuit&&!lapseToday&&(!S.bridgeDismissedAt||Date.now()-S.bridgeDismissedAt>14*864e5);
  const rated=(S.cravings||[]).filter(c=>c.pre!=null&&c.post!=null);const insight=rated.length>=3?`Across ${rated.length} rated cravings, strength fell from ${(rated.reduce((a,c)=>a+c.pre,0)/rated.length).toFixed(1)} to ${(rated.reduce((a,c)=>a+c.post,0)/rated.length).toFixed(1)} on average. ${(rated.reduce((a,c)=>a+c.post,0)/rated.length)<(rated.reduce((a,c)=>a+c.pre,0)/rated.length)?"That is your own data so far.":"Still strong after surfing - lengthen the surf or add a walk; useful data, not failure."}`:"Rate strength before and after 3 SOS surfs and Quitvia shows your real drop.";
  shell(`<p class="eyebrow">${proActive()?"Quitvia Pro · coach on":"Free · SOS always free"}</p><h1>${preQuit?"Preparation mode. One craving at a time.":"Day "+day+". One craving at a time."}</h1>
  ${reminderBanner(cum,preQuit)}${preQuit?`<div class="card"><h3>${S.quitDate?"Quit date: "+new Date(S.quitDate).toLocaleDateString(country().locale,{weekday:"long",day:"numeric",month:"long"}):"No quit date forced"}</h3><p class="mut">SOS, plans and missions work now. Free days and money start counting when your quit starts — nothing is inflated before then.</p><button onclick="startQuitNow()">Start my quit now</button></div>`:""}
- ${showTrialBanner?`<div class="card"><span class="protag">TRIAL DAY ${trialDay} OF ${trialDays()}</span><h3 style="margin-top:8px">Check Pro still fits</h3><p class="mut">Your mock trial ends ${new Date(S.trialStarted+(S.trialDays||7)*864e5).toLocaleDateString(country().locale)}. In the iOS app, cancel at least 24 hours before the trial ends to pay nothing.</p><button class="ghost" onclick="S.trialBannerDay=todayKey();save();render()">Got it</button></div>`:""}
+ ${showTrialBanner?`<div class="card"><span class="protag">TRIAL DAY ${trialDay} OF ${td}</span><h3 style="margin-top:8px">Check Pro still fits</h3><p class="mut">Your mock trial ends ${new Date(S.trialStarted+(S.trialDays||7)*864e5).toLocaleDateString(country().locale)}. In the iOS app, cancel at least 24 hours before the trial ends to pay nothing.</p><button class="ghost" onclick="S.trialBannerDay=todayKey();save();render()">Got it</button></div>`:""}
  ${showBridge?`<div class="card"><span class="protag">KICKSTART COMPLETE</span><h3 style="margin-top:8px">Week 1 done — keep the guard up</h3><p class="mut">You kept <b>${fmt(moneyKept())}${moneyNote()}</b> and surfed <b>${(S.cravings||[]).length} cravings</b>. Next with Pro: Day 10 “Stress without nicotine” and Day 14 “Identity shift” — real 90-second lessons with a 2-minute action each.</p>${S.trialUsed?`<p class="mut small">Your free trial has been used — Pro plans and prices are on the next screen, no surprises.</p>`:`<p class="mut small">${trialDays()}-day free trial would end ${new Date(Date.now()+trialDays()*864e5).toLocaleDateString(country().locale)} — cancel by ${new Date(Date.now()+(trialDays()-1)*864e5).toLocaleDateString(country().locale)} to pay nothing.</p>`}<button onclick="S.bridgeDismissedAt=Date.now();save();go('paywall')">${S.trialUsed?"See Pro plans":`Start ${trialDays()}-day free trial`}</button><button class="ghost" onclick="S.bridgeDismissedAt=Date.now();save();render()">Continue free</button></div>`:""}
- <p class="mut"><b>${fmtDays(cum)} cumulative free days</b> — banked forever. ${S.why?`Why: “${esc(S.why)}”`:""}</p>
- <div class="hero"><div class="row"><div><div class="stat">${fmt(moneyKept())}</div><span class="mut">money kept${moneyNote()}</span></div><div><div class="stat">${Math.floor(cum*(S.perday||0))}</div><span class="mut">not used</span></div><div><div class="stat">${(S.cravings||[]).length}</div><span class="mut">cravings surfed</span></div></div></div>
+ <p class="mut"><b>${humanDays(cum)} cumulative free</b> — banked forever.${S.name?` Keep going, ${esc(S.name)}.`:""} ${S.why?`Why: “${esc(S.why)}”`:""}</p>
+ ${cum>=(proActive()?90:7)&&!preQuit?`<div class="card"><span class="freetag">GRADUATION · MAINTENANCE</span><h3 style="margin-top:8px">${proActive()?"90 days done — maintenance mode":"Kickstart done — maintenance mode"}</h3><p class="mut">Keep the guard up: SOS in reach, monthly review, plans refreshed. ${proActive()?"":"The Day-8 bridge below is optional; maintenance stays free."}</p></div>`:""}
+ ${S.readiness==="Reduce first, then quit"&&preQuit?`<div class="card"><h3>Reduce mode</h3><p class="mut">Today: <b>${(S.useLog||{})[todayKey()]||0} of ${S.reduceCap??"—"} ${unitLabel()}</b> cap. Log honestly — data, not judgement. Lower the cap about 10% a week when steady; quit when ready and counters start then.</p><div class="row"><button class="ghost" onclick="logUse(1)">Log use +1</button><button class="ghost" onclick="logUse(-1)">Undo</button></div></div>`:""}
+ <div class="hero"><div class="row"><div><div class="stat">${fmt(moneyKept())}</div><span class="mut">money kept${moneyNote()}</span></div><div><div class="stat">${Math.floor(cum*(S.perday||0))}</div><span class="mut">${unitLabel()} not used</span></div><div><div class="stat">${(S.cravings||[]).length}</div><span class="mut">cravings surfed</span></div></div></div>
  <button onclick="go('sos')" style="background:var(--amber);font-size:18px">${tr("sos")}</button>
  <div class="card"><span class="freetag">FREE · TODAY</span><h3 style="margin-top:8px">2-minute mission</h3><p>${(S.confidence||6)<=4?"Smaller first step: ":""}${MISSIONS[mi]}</p><button class="plain" onclick="S.missionSwap=(S.missionSwap||0)+1;save();render()">Not for me — swap mission</button><button class="ghost" onclick="mission(${Math.floor(cum)})">${(S.missionsDone||[]).includes(Math.floor(cum))?"Done ✓":"Mark done"}</button></div>
  <div class="card"><h3>Next hard moment</h3>${(S.plans||[]).length?(S.plans||[]).slice(0,1).map(p=>`<p><b>If</b> ${esc(p.cue.toLowerCase())}, <b>then I</b> ${esc(p.then)}.</p>`).join(""):`<p class="mut">No if-then plan yet — add one so SOS can show it.</p>`}<button class="ghost" onclick="go('programme')">Open Journey</button></div>
  <div class="card"><span class="freetag">YOUR DATA · FREE</span><h3 style="margin-top:8px">Your pattern so far</h3><p class="mut">${insight} Based on ${rated.length} rated surf${rated.length===1?"":"s"} you logged — your own data, never paywalled.</p>${proActive()?`<p class="mut"><b>Pro coaching:</b> weekly review — adjust one if-then, set one reward, plan one risky event. Open Journey for lessons and worksheet history.</p>`:`<button class="ghost" onclick="go('paywall')">${S.trialUsed?"See Pro coaching":"See Pro coaching — "+trialDays()+" days free"}</button>`}</div>
- <div class="card"><h3>Evening check-in · 10 seconds</h3><button class="ghost" onclick="checkin()" ${checkedToday()?"disabled":""}>${checkedToday()?"Checked in today ✓":preQuit?"Check in — preparation counts":"Stayed nicotine-free today"}</button><button class="warn" onclick="go('lapse')">I slipped — recover, don't restart from zero</button><p id="msg" class="mut"></p></div>`)}
+ ${checkinCard()}
+ <div class="card"><button class="warn" onclick="go('lapse')">I slipped — recover, don't restart from zero</button>
+ <button class="ghost" onclick="shareProgress()">Share progress (days + money kept)</button></div>`)}
 function renderProgress(){const cum=cumulativeDays(),miles=[[1,"First day"],[2,"Two days"],[3,"Three days"],[5,"Five days"],[7,"One week"],[10,"Ten days"],[14,"Two weeks"],[21,"Three weeks"],[30,"One month"],[45,"45 days"],[60,"Two months"],[90,"Three months"],[120,"Four months"],[180,"Six months"],[270,"Nine months"],[365,"One year"],[540,"18 months"],[730,"Two years"]];
  const crav=S.cravings||[],ratedC=crav.filter(c=>c.pre!=null),avg=ratedC.length?(ratedC.reduce((a,c)=>a+c.pre,0)/ratedC.length):0;
- shell(`<p class="eyebrow">Progress</p><h1>${fmtDays(cum)} free days, total.</h1><p class="mut">Cumulative — never reset. This is the number that matters.</p>
+ shell(`<p class="eyebrow">Progress</p><h1>${humanDays(cum)} free, total.</h1><p class="mut">Cumulative — never reset. This is the number that matters.</p>
  <div class="row"><div class="card"><div class="stat">${fmt(moneyKept())}</div><span class="mut">kept${moneyNote()} · ${fmt(dailySpend()*365)}/yr pace</span></div><div class="card"><div class="stat">${crav.length}</div><span class="mut">cravings surfed${ratedC.length?` · avg ${avg.toFixed(1)}/10`:""}</span></div></div>
  ${(()=>{const nx=miles.find(m=>cum<m[0]);const prev=[...miles].reverse().find(m=>cum>=m[0]);const since=S.createdAt?Math.max(cum,(Date.now()-S.createdAt)/864e5):cum;
- return `<div class="card"><div style="display:flex;gap:14px;align-items:center"><div class="medal">${nx?nx[0]:"✓"}</div><div><h3>${nx?"Next: "+nx[1]:"Every milestone reached"}</h3><p class="mut">${nx?fmtDays(nx[0]-cum)+" cumulative days to go. ":""}You have been quit <b>${fmtDays(cum)} of the last ${fmtDays(since)} days</b> — slips do not erase that.</p></div></div>${nx?`<div class="bar"><i style="width:${Math.min(100,cum/nx[0]*100)}%"></i></div>`:""}</div>`})()}
- <div class="card"><h3>Milestones</h3>${miles.map(m=>`<p>${cum>=m[0]?"✓":"○"} <b>${m[1]}</b> <span class="mut">(${m[0]} cumulative days)</span></p>`).join("")}</div>
- ${proActive()?`<div class="card"><span class="protag">PRO</span><h3 style="margin-top:8px">Trigger insight</h3><p class="mut">${cueCounts().length?`From your logged lapses, the cue that has caught you most is <b>${esc(cueCounts()[0][0])}</b> (${cueCounts()[0][1]}x). Strengthen that if-then first.`:`No lapses logged yet, so no cue pattern to report - your first planned cue is <b>${esc((S.plans||[])[0]?.cue||"-")}</b>. Real insight appears as you log.`} Lapses recovered: ${(S.lapses||[]).length} - check-ins: ${(S.checkins||[]).length}.</p></div>`+proTools():proGate("See what is actually triggering you","Pro turns your logged lapses, SOS ratings and check-ins into a cue pattern, a weekly review worksheet and a reward planner tied to money kept.")}
+ const toGo=nx?Math.ceil(nx[0]-cum):0;return `<div class="card"><div style="display:flex;gap:14px;align-items:center"><div class="medal">${nx?nx[0]:"✓"}</div><div><h3>${nx?"Next: "+nx[1]:"Every milestone reached"}</h3><p class="mut">${nx?(toGo<=1?"About a day to go. ":toGo+" days to go. "):""}You have been quit <b>${humanDays(cum)} of the last ${humanDays(since)}</b> — slips do not erase that.</p></div></div>${nx?`<div class="bar"><i style="width:${Math.min(100,cum/nx[0]*100)}%"></i></div>`:""}<button class="ghost" onclick="shareProgress()">Share progress</button></div>`})()}
+ <div class="card"><h3>Milestones</h3>${miles.map(m=>{const reached=cum>=m[0];let when="";if(reached){let acc=0;for(const sg of segments()){const len=((sg.end||Date.now())-sg.start)/864e5;if(acc+len>=m[0]){when=new Date(sg.start+(m[0]-acc)*864e5).toLocaleDateString(country().locale,{day:"numeric",month:"short",year:"numeric"});break}acc+=len}}return `<p style="${reached?"font-weight:800":""}" >${reached?"✓":"○"} <b>${m[1]}</b> <span class="mut">${reached?"reached "+when:Math.ceil(m[0]-cum)+" days to go"}</span></p>`}).join("")}</div>
+ <div class="card"><span class="freetag">YOUR DATA · FREE</span><h3 style="margin-top:8px">Cue pattern</h3><p class="mut">${cueCounts().length?cueCounts().map(([c,n])=>`<b>${esc(c)}</b> ×${n}`).join(" · ")+" — strengthen the top cue's if-then first.":`No lapses logged yet, so no cue pattern to report — your first planned cue is <b>${esc((S.plans||[])[0]?.cue||"-")}</b>.`} Lapses recovered: ${(S.lapses||[]).length} · check-ins: ${(S.checkins||[]).length}.</p></div>
+ ${proTools()}
+ ${proActive()?"":proGate("Pro coaching beyond your first review","Your first weekly review and first reward are free above. Pro adds review history coaching, lessons to Day 90 and trigger coaching.")}
  <div class="card"><h3>Health, honestly</h3><p class="mut">Population ranges after quitting smoking, not a measurement of you: heart rate/BP can begin settling ~20 min; carbon monoxide falls toward normal ~12 hrs; circulation/lung function may improve 2–12 weeks; cough often eases 1–9 months. No % healed, no detox. Vaping, pouches and oral tobacco timelines differ — no honest % healed exists for any of them. Withdrawal often peaks around Days 2-4 and eases over 2-4 weeks; timing varies. Get help promptly for chest pain, severe breathlessness, thoughts of harming yourself, or if you are pregnant; tell your prescriber you have quit, as some medicine doses may need review.</p></div>`)}
 function renderPaywall(){if(!S._pv||Date.now()-S._pv>30000){S._pv=Date.now();track("paywall_view")}const cur=S.currency||"USD",ppp=pppFor(cur),monthly=dailySpend()*30;
  if(proActive()){shell(`<p class="eyebrow">Quitvia Pro</p><h1>Pro is active.</h1><div class="card"><p><b>Plan:</b> ${esc(S.plan||"trial")}${S.plan!=="lifetime"&&S.trialStarted&&!S.subscribed?`<br><b>Mock trial ends:</b> ${new Date(S.trialStarted+(S.trialDays||7)*864e5).toLocaleDateString(country().locale)} — in the iOS app, cancel at least 24 hours before then to pay nothing.`:""}${S.plan==="lifetime"?"<br>One payment, yours for good.":""}</p><p class="mut">No need to buy again. Manage or cancel subscriptions in App Store settings (iOS) — SOS and your tracker stay free either way.</p></div><button onclick="go('programme')">Open my Journey</button><button class="ghost" onclick="go('today')">Back to Today</button>`,false);return}
- const plans=[["yearly","Yearly · best value",ppp[1],"/year",(S.trialUsed?"Trial used":trialDays()+"-day free trial")], ["monthly","Monthly",ppp[0],"/month",(S.trialUsed?"Trial used":trialDays()+"-day free trial")], ["lifetime","Lifetime",ppp[2],"one-time","Pay once"]];
+ const plans=[["yearly","Yearly · best value",ppp[1],"per year",(S.trialUsed?"Trial used":trialDays()+"-day free trial")], ["monthly","Monthly",ppp[0],"/month",(S.trialUsed?"Trial used":trialDays()+"-day free trial")], ["lifetime","Lifetime",ppp[2],"one-time","Pay once"]];
  shell(`<p class="eyebrow">Quitvia Pro</p><h1>Free rescues you.<br>Pro coaches you.</h1>
  <p class="mut">${monthly>0?`Your habit costs about <b>${fmt(monthly)}/month</b>.`:"Add your daily cost in Settings to compare Pro with your habit cost."} Pro yearly is <b>${ppp[1]}/year</b> (${(()=>{const n=parseFloat(ppp[1].replace(/[^0-9.]/g,""));return isFinite(n)?fmt(n/12)+"/mo equivalent":""})()})${S.trialUsed?" (free trial already used)":" after a "+trialDays()+"-day free trial"} — compare it with your own habit cost above. Price shown for ${cur}; App Store local price is final.</p>
  <div class="compare"><div class="col free"><span class="freetag">FREE FOREVER</span><ul><li>Craving SOS + urge surfing</li><li>Lapse recovery, no reset</li><li>Cumulative tracker + money</li><li>7-day Kickstart + if-thens</li><li>Health ranges, check-ins, data export</li></ul></div>
@@ -375,7 +474,7 @@ function renderPaywall(){if(!S._pv||Date.now()-S._pv>30000){S._pv=Date.now();tra
  ${plans.map(p=>`<button class="plan ${S.plan===p[0]||(!S.plan&&p[0]==="yearly")?"sel":""}" aria-pressed="${S.plan===p[0]||(!S.plan&&p[0]==="yearly")}" onclick="S.plan='${p[0]}';save();render()"><b>${S.plan===p[0]||(!S.plan&&p[0]==="yearly")?"✓ ":""}${p[1]}</b> <span class="stat">${p[2]}</span> <span class="mut">${p[3]} · ${p[4]}</span></button>`).join("")}
  <div class="paywall-cta"><button onclick="startPro()" style="font-size:18px">${S.plan==="lifetime"?"Unlock Lifetime":S.trialUsed?"Subscribe":`Start ${trialDays()}-day free trial`}</button>
  <button class="ghost" onclick="go('today')">Continue free — SOS stays free</button></div>
- <button class="plain" onclick="toast('Nothing to restore in this web preview. In iOS, Restore Purchases is on this screen.')">Restore purchases</button>
+ <p class="mut small">No purchases exist in this web version, so there is nothing to restore here. In the iOS app, Restore Purchases is on this screen.</p>
  <p class="mut"><b>SOS is free forever, even if you never pay.</b> Lapse recovery, tracker and export too.</p>
  <p class="mut small">Web preview: trial is simulated, no payment taken. No countdowns, no fake discounts, no hiding the free option. In iOS, renewal, price and cancellation are shown before purchase; cancel anytime in App Store settings. Pro unlocks features, it is not treatment and does not guarantee quitting. <a class="tap" href="legal.html">Privacy · Terms</a></p>`,false)}
 
@@ -388,11 +487,25 @@ function renderSOS(){shell(`<p class="eyebrow">Craving SOS · always free</p><h1
 <p class="small" style="font-weight:700">Strength now (optional)</p><div class="scale">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button class="${sos.pre===n?"sel":""}" aria-pressed="${sos.pre===n}" aria-label="Strength before ${n} of 10" onclick="sos.pre=${n};render()">${n}</button>`).join("")}</div>
 <div class="card"><h3>While it passes</h3><ul><li>“I'm having the thought that I need one.” A thought is not a command.</li><li>Cold water, gum, walk, brush teeth.</li>${(S.plans||[]).slice(0,1).map(p=>`<li>Your plan: if ${esc(p.cue.toLowerCase())}, then ${esc(p.then)}.</li>`).join("")}</ul></div>
 <div id="post"></div>
+ ${sos.post!=null&&sos.post>=8?distressCard():""}
+ ${sos.triage?`<div class="card distress"><h3>Still at ${sos.post}/10 — choose the next step</h3><p class="mut">No plain win log at this strength; pick what actually helps.</p><button onclick="sosTriage('better')">Better now — log it</button><button class="ghost" onclick="sosTriage('same')">Same — surf longer</button><button class="ghost" onclick="sosTriage('worse')">Worse — I need support</button></div>`:""}
+ ${sos.support?distressCard():""}
 <div style="${sos.left<180?"":"display:none"}"><p class="small" style="font-weight:700">After: how strong now?</p><div class="scale">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button class="${sos.post===n?"sel":""}" aria-pressed="${sos.post===n}" aria-label="Strength after ${n} of 10" onclick="sos.post=${n};render()">${n}</button>`).join("")}</div></div>
 <button class="ghost" onclick="beat()">I surfed it ✓</button>
 ${country().tel?`<a href="tel:${country().tel}" style="display:block;text-align:center;background:var(--soft);color:var(--deep);font-weight:750;border-radius:16px;padding:16px 18px;margin:7px 0;min-height:54px">Call ${country().quit}: ${country().show}</a>`:""}
 ${S.onboarded?"":`<button class="plain" onclick="view='today';render()">← Back to setup</button>`}<button class="plain" onclick="go('lapse')">I used — log without shame</button>`)}
-function beat(){if(sos.logged)return;if(sos.left>120)return toast("Surf at least a minute first — many cravings crest within a few minutes, so stay for the full surf if you can. The timer is your proof.");sos.logged=true;clearInterval(sos.timer);sos.running=false;S.cravings=S.cravings||[];S.cravings.push({t:Date.now(),pre:sos.pre,post:sos.post});save();track("craving_surfed");sos.pre=null;sos.post=null;sos.left=180;sos.logged=false;go("today")}
+function beat(){if(sos.logged)return;
+ if(sos.left>120)return toast("Surf at least a minute first — many cravings crest within a few minutes, so stay for the full surf if you can. The timer is your proof.");
+ if(sos.post===null)return toast("Rate how strong it is now first — that rating is your proof, and it decides the next step.");
+ if(sos.post>=8&&!sos.triageDone){sos.triage=true;render();return}
+ logSOSWin()}
+function logSOSWin(){sos.logged=true;clearInterval(sos.timer);sos.timer=null;sos.running=false;S.cravings=S.cravings||[];S.cravings.push({t:Date.now(),pre:sos.pre,post:sos.post});save();track("craving_surfed");sos={pre:null,post:null,left:180,timer:null,running:false};go("today")}
+function sosTriage(kind){sos.triage=false;
+ if(kind==="better"){sos.triageDone=true;logSOSWin();return}
+ if(kind==="same"){sos.post=null;sos.left=180;sos.triageDone=false;render();startSOS();return}
+ // worse: log the craving honestly (not a win), show support, never paywall
+ S.cravings=S.cravings||[];S.cravings.push({t:Date.now(),pre:sos.pre,post:sos.post});save();track("sos_distress");
+ sos.support=true;sos.running=false;clearInterval(sos.timer);sos.timer=null;render()}
 
 /* ---------- Core actions (were missing: SOS/mission/check-in crashed) ---------- */
 function toggleLesson(d){S.lessonsDone=S.lessonsDone||[];const i=S.lessonsDone.indexOf(d);if(i>=0)S.lessonsDone.splice(i,1);else{S.lessonsDone.push(d);track('lesson_done')}save();render()}
@@ -400,17 +513,34 @@ function mission(d){S.missionsDone=S.missionsDone||[];const i=S.missionsDone.ind
  if(i>=0)S.missionsDone.splice(i,1);else{S.missionsDone.push(d);track("mission_done")}save();render()}
 function todayKey(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function checkedToday(){return (S.checkins||[]).some(c=>c.day===todayKey())}
-function checkin(){if(checkedToday())return;S.checkins=S.checkins||[];
- S.checkins.push({t:Date.now(),day:todayKey(),free:true});save();track("checkin");render()}
+let ci={used:null,craving:null,mood:null};
+function todaysCheckin(){return (S.checkins||[]).find(c=>c.day===todayKey())}
+function checkinCard(){const t=todaysCheckin();
+ if(t&&!ci.editing)return `<div class="card"><h3>Today's check-in ✓</h3><p class="mut">${t.used?"You used today — logged honestly, progress banked.":"Nicotine-free today."}${t.craving!=null?" Craving "+t.craving+"/10.":""}${t.mood!=null?" Mood "+t.mood+"/10.":""}</p><div class="row"><button class="ghost" onclick="ci={used:${!!t.used},craving:${t.craving??"null"},mood:${t.mood??"null"},editing:true};render()">Edit</button><button class="ghost" onclick="undoCheckin()">Undo</button></div></div>${t.mood!=null&&t.mood<=2?distressCard():""}`;
+ const chip=(k,v,label)=>`<button class="chip ${ci[k]===v?"sel":""}" aria-pressed="${ci[k]===v}" onclick="ci.${k}=${JSON.stringify(v)};render()">${label}</button>`;
+ return `<div class="card"><h3>Daily check-in · 3 taps</h3>
+ <p class="small" style="font-weight:700">Used nicotine today?</p><div class="chips">${chip("used",false,"No")}${chip("used",true,"Yes — I slipped")}</div>
+ <p class="small" style="font-weight:700">Craving strength</p><div class="chips">${chip("craving",2,"Low")}${chip("craving",5,"Medium")}${chip("craving",8,"High")}${chip("craving",10,"Very high")}</div>
+ <p class="small" style="font-weight:700">Mood</p><div class="chips">${chip("mood",2,"Low")}${chip("mood",5,"OK")}${chip("mood",8,"Good")}</div>
+ <button onclick="saveCheckin()" ${ci.used===null||ci.craving===null||ci.mood===null?"disabled":""}>Save check-in</button>
+ ${ci.editing?`<button class="plain" onclick="ci={used:null,craving:null,mood:null};render()">Cancel edit</button>`:""}</div>`}
+function saveCheckin(){if(ci.used===null||ci.craving===null||ci.mood===null)return;
+ S.checkins=(S.checkins||[]).filter(c=>c.day!==todayKey());
+ S.checkins.push({t:Date.now(),day:todayKey(),used:ci.used,free:!ci.used,craving:ci.craving,mood:ci.mood});
+ const slipped=ci.used;ci={used:null,craving:null,mood:null};save();track("checkin");
+ if(slipped)return go("lapse");render()}
+function logUse(d){S.useLog=S.useLog||{};S.useLog[todayKey()]=Math.max(0,(S.useLog[todayKey()]||0)+d);save();render()}
+function undoCheckin(){S.checkins=(S.checkins||[]).filter(c=>c.day!==todayKey());ci={used:null,craving:null,mood:null};save();render()}
+function checkin(){render()}
 function sosPhase(){const ph=sos.left%12;return ph>8?"Breathe in. Notice the wave.":ph>4?"Where do you feel it? Name it.":"Breathe out slowly. Let it pass."}
 function paintSOS(){const t=$("timer"),w=$("wave");if(!t||!w)return;
  t.textContent=Math.floor(sos.left/60)+":"+String(sos.left%60).padStart(2,"0");
  const wt=sos.left<=0?"You surfed it. Rate how strong it is now.":sos.running?sosPhase():"Ready when you are";if(w.textContent!==wt)w.textContent=wt;
  w.style.transform=sos.running&&sos.left%12>4?"scale(1.06)":"scale(1)";
  const b=$("sos-btn");if(b)b.textContent=sos.running?"Pause":sos.left<180&&sos.left>0?"Resume surf":sos.left<=0?"Surf again (3:00)":"Start 3-minute surf now"}
-function startSOS(){if(sos.left<=0||sos.logged){sos.left=180;sos.pre=null;sos.post=null;sos.logged=false}
+function startSOS(){if(sos.left<=0||sos.logged||sos.support){sos={pre:null,post:null,left:180,timer:null,running:false}}
  if(sos.running){clearInterval(sos.timer);sos.timer=null;sos.running=false;paintSOS();return}
- sos.running=true;try{navigator.wakeLock&&navigator.wakeLock.request("screen")}catch(e){}sos.endAt=Date.now()+sos.left*1000;track("sos_started");paintSOS();
+ sos.running=true;try{const wl=navigator.wakeLock&&navigator.wakeLock.request("screen");if(wl&&wl.catch)wl.catch(()=>{})}catch(e){}sos.endAt=Date.now()+sos.left*1000;track("sos_started");paintSOS();
  clearInterval(sos.timer);sos.timer=setInterval(()=>{sos.left=Math.max(0,Math.round((sos.endAt-Date.now())/1000));
   if(sos.left<=0){clearInterval(sos.timer);sos.timer=null;sos.running=false;try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}}
   paintSOS()},1000)}
@@ -418,20 +548,22 @@ function startSOS(){if(sos.left<=0||sos.logged){sos.left=180;sos.pre=null;sos.po
 function cueCounts(){const m={};(S.lapses||[]).forEach(l=>{if(l.cue)m[l.cue]=(m[l.cue]||0)+1});
  return Object.entries(m).sort((a,b)=>b[1]-a[1])}
 function proTools(){const kept=moneyKept(),r=S.reward||{},w=S.weekly||{};
+ const rewardFree=!proActive()&&!S.reward, weeklyFree=!proActive()&&!(S.weeklyHistory||[]).length;
+ const rewardLocked=!proActive()&&!!S.reward, weeklyLocked=!proActive()&&(S.weeklyHistory||[]).length>0;
  const rCurMismatch=r.cost>0&&r.cur&&r.cur!==(S.currency||country().cur);const pct=r.cost>0&&!rCurMismatch?Math.min(100,kept/r.cost*100):0;
- return `<div class="card"><span class="protag">PRO · REWARD PLANNER</span><h3 style="margin-top:8px">Spend the money kept, on purpose</h3>
+ return `<div class="card"><span class="${rewardFree?"freetag":"protag"}">${rewardFree?"FREE · FIRST REWARD":"PRO · REWARD PLANNER"}</span><h3 style="margin-top:8px">Spend the money kept, on purpose</h3>
  <label for="rw-name">Reward</label><input id="rw-name" value="${esc(r.name||"")}" placeholder="e.g. a meal out, new shoes, a day trip">
  <label for="rw-cost">Target (${esc(S.currency||country().cur)})</label><input id="rw-cost" type="number" min="0" step="any" value="${r.cost||""}">
  <div class="bar" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
  <p class="mut">${fmt(kept)} kept${moneyNote()}${rCurMismatch?` — reward target was set in ${esc(r.cur)}; re-save it in ${esc(S.currency||country().cur)} to track progress`:r.cost>0?` of ${fmt(r.cost)} — ${Math.round(pct)}%${kept>=r.cost?". Earned. Enjoy it guilt-free.":""}`:""}</p>
- <button class="ghost" onclick="saveReward()">Save reward</button></div>
- <div class="card"><span class="protag">PRO · WEEKLY REVIEW</span><h3 style="margin-top:8px">10-minute worksheet</h3>
+ ${rewardLocked?`<p class="mut small">First reward saved free. Pro keeps the planner updating as money grows.</p>`:`<button class="ghost" onclick="saveReward()">Save reward</button>`}</div>
+ <div class="card"><span class="${weeklyFree?"freetag":"protag"}">${weeklyFree?"FREE · FIRST WEEKLY REVIEW":"PRO · WEEKLY REVIEW"}</span><h3 style="margin-top:8px">10-minute worksheet</h3>
  <label for="wk-worked">What worked this week?</label><textarea id="wk-worked" rows="2">${esc(w.worked||"")}</textarea>
  <label for="wk-hard">Hardest cue, honestly?</label><textarea id="wk-hard" rows="2">${esc(w.hard||"")}</textarea>
  <label for="wk-next">One if-then to strengthen + one risky event to pre-plan</label><textarea id="wk-next" rows="2">${esc(w.next||"")}</textarea>
- <button class="ghost" onclick="saveWeekly()">Save review${w.t?" · last "+new Date(w.t).toLocaleDateString(country().locale):""}</button>${(S.weeklyHistory||[]).length?`<h3 style="margin-top:14px">Past reviews</h3>${[...S.weeklyHistory].reverse().slice(0,8).map(h=>`<p class="mut small"><b>${new Date(h.t).toLocaleDateString(country().locale)}</b> — worked: ${esc(h.worked||"-")} · hardest: ${esc(h.hard||"-")} · next: ${esc(h.next||"-")}</p>`).join("")}`:""}</div>`}
+ ${weeklyLocked?`<p class="mut small">First review saved free — history below stays yours. Pro adds ongoing weekly coaching.</p>`:`<button class="ghost" onclick="saveWeekly()">Save review${w.t?" · last "+new Date(w.t).toLocaleDateString(country().locale):""}</button>`}${(S.weeklyHistory||[]).length?`<h3 style="margin-top:14px">Past reviews</h3>${[...S.weeklyHistory].reverse().slice(0,8).map(h=>`<p class="mut small"><b>${new Date(h.t).toLocaleDateString(country().locale)}</b> — worked: ${esc(h.worked||"-")} · hardest: ${esc(h.hard||"-")} · next: ${esc(h.next||"-")}</p>`).join("")}`:""}</div>`}
 function savePlans(){S.plans=(S.plans||[]).map((p,i)=>({cue:p.cue,then:($("plan-"+i).value.trim()||p.then)}));save();render()}
-function saveReward(){const cost=Math.max(0,+$("rw-cost").value||0);
+function saveReward(){const cost=clampN($("rw-cost").value,0,1000000);
  S.reward={name:$("rw-name").value.trim(),cost,cur:S.currency||country().cur};save();track("reward_saved");render()}
 function saveWeekly(){const entry={worked:$("wk-worked").value.trim(),hard:$("wk-hard").value.trim(),next:$("wk-next").value.trim(),t:Date.now()};S.weekly=entry;S.weeklyHistory=[...(S.weeklyHistory||[]),entry].slice(-52);save();track("weekly_review");render()}
 /* Mock-preview entitlement: trial really expires after 7 days; lifetime does not */
