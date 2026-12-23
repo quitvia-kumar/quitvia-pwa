@@ -21,12 +21,23 @@ nav button{background:none;color:var(--mut);font-size:11px;padding:8px 2px;margi
 .wave{width:210px;height:210px;margin:26px auto;border-radius:50%;background:radial-gradient(circle at 35% 30%,#7fc8b8,#0b6e63 68%);display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;font-weight:800;font-size:21px;padding:28px;transition:transform 4s ease-in-out}
 .pill{display:inline-block;background:var(--soft);color:var(--deep);padding:6px 11px;border-radius:99px;font-size:12px;font-weight:800}li{margin:9px 0;line-height:1.5}.plan{border:1.5px solid var(--line);border-radius:18px;padding:16px;margin:10px 0;background:#fff;cursor:pointer}.plan.sel{border-color:var(--teal);background:var(--soft)}a{color:var(--teal)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.wave{transform:none!important}}
+
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{width:auto;padding:10px 14px;border-radius:99px;background:#fff;color:var(--ink);border:1.5px solid var(--line);min-height:44px}.chip.sel{background:var(--deep);color:#fff}
+.lock{position:relative}.protag{background:#f3d9a4;color:#6b3d00;padding:4px 9px;border-radius:99px;font-size:11px;font-weight:900;letter-spacing:.06em}
+.freetag{background:var(--soft);color:var(--deep);padding:4px 9px;border-radius:99px;font-size:11px;font-weight:900}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:10px}.compare .col{border-radius:18px;padding:16px}.compare .free{background:#fff;border:1.5px solid var(--line)}.compare .procol{background:linear-gradient(160deg,#07332f,#0d5a4f);color:#fff}
+.bar{height:10px;background:#e8e2d4;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--amber)}
+.timeline{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.timeline div{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 6px}
+.lesson{display:flex;gap:12px;align-items:flex-start}.num{width:38px;height:38px;border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;font-weight:900;flex:0 0 auto}
+.heroGold{background:linear-gradient(150deg,#3a2a05,#8a5a00);color:#fff;border-radius:26px;padding:24px;margin:14px 0}.heroGold .mut{color:#f3d9a4}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+@media(max-width:380px){h1{font-size:30px}.compare{grid-template-columns:1fr}}
 </style></head><body><div class="app" id="app"></div>
 <nav id="nav" class="hidden">
 <button data-v="today" onclick="go('today')">Today</button>
 <button data-v="progress" onclick="go('progress')">Progress</button>
 <button class="sos" onclick="go('sos')">SOS</button>
-<button data-v="plan" onclick="go('plan')">My plan</button>
+<button data-v="programme" onclick="go('programme')">Programme</button>
 <button data-v="settings" onclick="go('settings')">Settings</button>
 </nav>
 <script>
@@ -37,9 +48,9 @@ const TRIGGERS=["Coffee","After meals","Stress","Work breaks","Alcohol / sociali
 const REPLACEMENTS={Coffee:"stand up, rinse the cup, walk for two minutes","After meals":"leave the table, brush my teeth, walk for five minutes",Stress:"step outside, cold water on my face, slow exhale for one minute","Work breaks":"take my break somewhere new with water and gum","Alcohol / socialising":"hold a drink in both hands, step to the bar, text my buddy",Driving:"keep gum in the car, open the window, play my playlist","First thing in the morning":"shower first, phone stays outside the bedroom","Boredom":"open SOS, make tea, move for two minutes"};
 const MISSIONS=["Rehearse one if-then plan out loud. Specific beats strong.","Change one cue: move lighters, device or pack out of sight.","Notice one craving without obeying it. Name it, locate it, watch it change.","Tell one person your quit date and what help actually helps.","Practise your hardest moment: same place, new routine.","Put today's money kept toward a named reward.","Plan tomorrow's riskiest moment before it arrives."];
 let S=load(), view="today", obStep=0, draft={}, sos={pre:5,post:null,left:180,timer:null,running:false};
-function load(){try{return JSON.parse(localStorage.getItem("quitvia_v2")||localStorage.getItem("quitvia_v1")||"{}")}catch(e){return{}}}
-function save(){try{localStorage.setItem("quitvia_v2",JSON.stringify(S))}catch(e){}}
-function track(ev){(S.events=S.events||[]).push({ev,t:Date.now()});save()}
+function load(){try{const o=JSON.parse(localStorage.getItem("quitvia_v3")||localStorage.getItem("quitvia_v2")||localStorage.getItem("quitvia_v1")||"{}");if(!o||typeof o!=="object"||Array.isArray(o))return{};["segments","plans","checkins","cravings","lapses","missionsDone","events"].forEach(k=>{if(o[k]&&!Array.isArray(o[k]))o[k]=[]});o.schemaVersion=3;return o}catch(e){return{}}}
+function save(){try{localStorage.setItem("quitvia_v3",JSON.stringify(S))}catch(e){}}
+function track(ev){(S.events=S.events||[]).push({ev,t:Date.now()});S.events=S.events.slice(-200);save()}
 function fmt(n){const c=S.currency||"USD";return (SYM[c]||"$")+Number(n||0).toLocaleString(undefined,{maximumFractionDigits:n<100?2:0})}
 function segments(){return S.segments||(S.quitStart?[{start:S.quitStart,end:null}]:[])}
 function cumulativeDays(){return segments().reduce((a,s)=>a+Math.max(0,((s.end||Date.now())-s.start)/864e5),0)}
@@ -47,7 +58,7 @@ function currentDays(){const s=segments().filter(x=>!x.end).pop();return s?Math.
 function dailySpend(){return (S.perday||0)*(S.price||0)}
 function go(v){view=v;render();scrollTo(0,0)}
 function shell(html,nav=true){$("app").innerHTML=html;$("nav").classList.toggle("hidden",!nav);document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===view))}
-function render(){if(!S.onboarded)return renderOnboard();({today:renderToday,progress:renderProgress,sos:renderSOS,plan:renderPlan,settings:renderSettings,paywall:renderPaywall,lapse:renderLapse}[view]||renderToday)()}
+function render(){if(!S.onboarded)return renderOnboard();({today:renderToday,progress:renderProgress,sos:renderSOS,plan:renderPlan,programme:renderProgramme,settings:renderSettings,paywall:renderPaywall,lapse:renderLapse}[view]||renderToday)()}
 
 /* ---------- Onboarding: one question per screen ---------- */
 const STEPS=[
@@ -179,7 +190,73 @@ function renderSettings(){shell(`<p class="eyebrow">Settings</p><h1>Your data st
  <div class="card"><h3>Support</h3><p class="mut">If quitting feels unsafe, or withdrawal is severe, contact a clinician or your local stop-smoking service. In an emergency, call your local emergency number.</p>
  <p><a href="legal.html">Privacy · Terms · Health disclaimer</a></p></div>`)}
 function exportData(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:"application/json"}));a.download="quitvia-my-data.json";a.click()}
-function resetAll(){if(confirm("Delete all Quitvia data on this device?")){try{localStorage.removeItem("quitvia_v2");localStorage.removeItem("quitvia_v1")}catch(e){}S={};draft={};obStep=0;render()}}
+function resetAll(){if(confirm("Delete all Quitvia data on this device?")){try{localStorage.removeItem("quitvia_v3");localStorage.removeItem("quitvia_v2");localStorage.removeItem("quitvia_v1")}catch(e){}S={};draft={};obStep=0;render()}}
+/* ===== v3 council: Free = rescue + tracker. Pro = coach + programme + insight ===== */
+const PPP={USD:["$9.99","$49.99","$99"],EUR:["€9.99","€49.99","€99"],GBP:["£8.99","£44.99","£89"],INR:["₹399","₹1,499","₹2,999"],AUD:["A$14.99","A$74.99","A$149"],CAD:["C$13.99","C$69.99","C$139"],BRL:["R$29.90","R$149.90","R$299"],JPY:["¥1,500","¥7,500","¥15,000"],MXN:["$179","$899","$1,799"],ZAR:["R179","R899","R1,799"]};
+const LESSONS=[
+["Day 1","Your first 24 hours","Environment first: remove cues, tell one person, rehearse coffee plan.",0],
+["Day 2","Urge surfing, properly","Name, locate, watch. A craving is weather, not orders.",0],
+["Day 3","The morning pull","Shower-first routine for time-to-first-use.",0],
+["Day 5","After meals & alcohol","Leave-table ritual and drink-in-both-hands plan.",0],
+["Day 7","Week 1 review","What worked, what nearly broke, one plan to strengthen.",0],
+["Day 10","Stress without nicotine","60-second downshift, workload triage, walk script.",1],
+["Day 14","Identity shift","From 'trying to quit' to 'I don't smoke/vape'.",1],
+["Day 21","Social proof & parties","Refusal lines that keep friends, exit plan.",1],
+["Day 30","Month review + reward","Spend part of money kept on a named reward.",1],
+["Day 45","Weight, sleep, mood","Honest expectations, routines, when to seek help.",1],
+["Day 60","Travel & routine breaks","Airport, holidays, family visits: pre-load if-thens.",1],
+["Day 90","Staying free","Monthly identity check, relapse drill, anniversary.",1]];
+function proGate(title,desc){return `<div class="card lock"><span class="protag">PRO</span><h3 style="margin-top:8px">${title}</h3><p class="mut">${desc}</p><button onclick="go('paywall')">See Pro — 7 days free</button><p class="mut small">SOS, lapse help and your tracker stay free either way.</p></div>`}
+function renderProgramme(){const cum=cumulativeDays(),day=Math.min(90,Math.floor(cum)+1);
+ shell(`<p class="eyebrow">${S.pro?"Quitvia Pro programme":"Free 7-day Kickstart"}</p><h1>${S.pro?"Your coach, day by day.":"Start strong. Free."}</h1>
+ <p class="mut">${S.pro?"Full 30/90-day programme unlocked. One lesson, one mission, one review at a time.":"Days 1–7 are fully free. Pro continues to Day 90 with lessons, insights and weekly reviews — rescue is never locked."}</p>
+ <div class="hero"><div class="row"><div><div class="stat">Day ${day}</div><span class="mut">of ${S.pro?90:7}</span></div><div><div class="stat">${cum.toFixed(1)}</div><span class="mut">cumulative free days</span></div></div>
+ <div class="bar" style="margin-top:14px"><i style="width:${Math.min(100,day/(S.pro?90:7)*100)}%"></i></div></div>
+ ${LESSONS.map(l=>{const locked=l[3]&&!S.pro;return `<div class="card lesson"><div class="num">${locked?"🔒":"✓"}</div><div><span class="${locked?"protag":"freetag"}">${locked?"PRO":l[0].toUpperCase()+" · FREE"}</span><h3 style="margin-top:6px">${l[1]}</h3><p class="mut">${locked?"Preview: "+l[2]:l[2]}</p>${locked?`<button class="ghost" onclick="go('paywall')">Unlock with Pro</button>`:""}</div></div>`}).join("")}
+ <button class="ghost" onclick="go('plan')">My if-then plans & reminders</button>`)}
+function renderToday(){const cum=cumulativeDays(),cur=currentDays(),day=Math.floor(cur)+1,mi=Math.floor(cum)%MISSIONS.length;
+ const insight=(S.cravings||[]).length>=3?`Your last ${(S.cravings||[]).length} cravings averaged ${((S.cravings||[]).reduce((a,c)=>a+(c.pre||5),0)/(S.cravings||[]).length).toFixed(1)}/10 before surfing. Logging the drop is how Pro spots your pattern.`:"Surf 3 cravings and Pro can show whether intensity is falling.";
+ shell(`<p class="eyebrow">${S.pro?"Quitvia Pro · coach on":"Free · SOS always free"}</p><h1>Day ${day}. One craving at a time.</h1>
+ <p class="mut"><b>${cum.toFixed(1)} cumulative free days</b> — banked forever. ${S.why?`Why: “${esc(S.why)}”`:""}</p>
+ <div class="hero"><div class="row"><div><div class="stat">${fmt(cum*dailySpend())}</div><span class="mut">money kept</span></div><div><div class="stat">${Math.floor(cum*(S.perday||0))}</div><span class="mut">not used</span></div><div><div class="stat">${(S.cravings||[]).length}</div><span class="mut">cravings surfed</span></div></div></div>
+ <button onclick="go('sos')" style="background:var(--amber);font-size:18px">Craving now? SOS — free, offline</button>
+ <div class="card"><span class="freetag">FREE · TODAY</span><h3 style="margin-top:8px">2-minute mission</h3><p>${MISSIONS[mi]}</p><button class="ghost" onclick="mission(${Math.floor(cum)})">${(S.missionsDone||[]).includes(Math.floor(cum))?"Done ✓":"Mark done"}</button></div>
+ <div class="card"><h3>Next hard moment</h3>${(S.plans||[]).slice(0,1).map(p=>`<p><b>If</b> ${esc(p.cue.toLowerCase())}, <b>then I</b> ${esc(p.then)}.</p>`).join("")}<button class="ghost" onclick="go('programme')">Open programme</button></div>
+ ${S.pro?`<div class="card"><span class="protag">PRO INSIGHT</span><h3 style="margin-top:8px">Your pattern</h3><p class="mut">${insight}</p><p class="mut">Weekly review: adjust one if-then, set one reward, plan one risky event.</p></div>`:proGate("Your craving pattern, decoded",insight+" Pro adds trigger insights, weekly review and the full 90-day coach.")}
+ <div class="card"><h3>Evening check-in · 10 seconds</h3><button class="ghost" onclick="checkin(true)">Stayed nicotine-free today</button><button class="warn" onclick="go('lapse')">I slipped — recover, don't restart from zero</button><p id="msg" class="mut"></p></div>`)}
+function renderProgress(){const cum=cumulativeDays(),miles=[[1,"First day"],[3,"Three days"],[7,"One week"],[14,"Two weeks"],[30,"One month"],[90,"Three months"],[180,"Six months"],[365,"One year"]];
+ const crav=S.cravings||[],avg=crav.length?(crav.reduce((a,c)=>a+(c.pre||5),0)/crav.length):0;
+ shell(`<p class="eyebrow">Progress</p><h1>${cum.toFixed(1)} free days, total.</h1><p class="mut">Cumulative — never reset. This is the number that matters.</p>
+ <div class="row"><div class="card"><div class="stat">${fmt(cum*dailySpend())}</div><span class="mut">kept · ${fmt(dailySpend()*365)}/yr pace</span></div><div class="card"><div class="stat">${crav.length}</div><span class="mut">cravings surfed${crav.length?` · avg ${avg.toFixed(1)}/10`:""}</span></div></div>
+ <div class="card"><h3>Milestones</h3>${miles.map(m=>`<p>${cum>=m[0]?"🏆":"○"} <b>${m[1]}</b> <span class="mut">(${m[0]} cumulative days)</span></p>`).join("")}</div>
+ ${S.pro?`<div class="card"><span class="protag">PRO</span><h3 style="margin-top:8px">Trigger insight</h3><p class="mut">Hardest cue so far: <b>${esc((S.plans||[])[0]?.cue||"—")}</b>. Keep rehearsing its if-then before the moment, not during it. Lapses recovered: ${(S.lapses||[]).length}.</p></div>`:proGate("See what's actually triggering you","Pro turns check-ins, SOS ratings and lapses into a weekly pattern review — so you fix the right moment, not everything at once.")}
+ <div class="card"><h3>Health, honestly</h3><p class="mut">Population ranges after quitting smoking, not a measurement of you: heart rate/BP can begin settling ~20 min; carbon monoxide falls toward normal ~12 hrs; circulation/lung function may improve 2–12 weeks; cough often eases 1–9 months. No % healed, no detox. Vaping timeline differs.</p></div>`)}
+function renderPaywall(){const cur=S.currency||"USD",ppp=PPP[cur]||PPP.USD,monthly=dailySpend()*30;
+ const plans=[["yearly","Yearly · best value",ppp[1],"/year","7-day free trial"], ["monthly","Monthly",ppp[0],"/month","Flexible"], ["lifetime","Lifetime",ppp[2],"one-time","Pay once"]];
+ shell(`<p class="eyebrow">Quitvia Pro</p><h1>Free rescues you.<br>Pro coaches you.</h1>
+ <p class="mut">Your habit costs about <b>${fmt(monthly)}/month</b>. Pro yearly is <b>${ppp[1]}/year</b> after a 7-day free trial — for many people, less than a week of nicotine. Price shown for ${cur}; App Store local price is final.</p>
+ <div class="compare"><div class="col free"><span class="freetag">FREE FOREVER</span><ul><li>Craving SOS + urge surfing</li><li>Lapse recovery, no reset</li><li>Cumulative tracker + money</li><li>7-day Kickstart + if-thens</li><li>Health ranges, check-ins</li></ul></div>
+ <div class="col procol"><span class="protag">PRO</span><ul><li>Full 30/90-day coach programme</li><li>Daily lessons + weekly review</li><li>Trigger & craving insights</li><li>Reward planner, reward planner</li><li>Progress report export</li></ul></div></div>
+ <div class="timeline"><div><b>Today</b><p class="mut small">Trial starts<br>full Pro</p></div><div><b>Day 5</b><p class="mut small">We remind you<br>before billing</p></div><div><b>Day 7</b><p class="mut small">Keep Pro or<br>cancel in 2 taps</p></div></div>
+ ${plans.map(p=>`<div class="plan ${S.plan===p[0]||(!S.plan&&p[0]==="yearly")?"sel":""}" role="button" tabindex="0" aria-pressed="${S.plan===p[0]||(!S.plan&&p[0]==="yearly")}" onclick="S.plan='${p[0]}';save();render()"><b>${p[1]}</b> <span class="stat">${p[2]}</span> <span class="mut">${p[3]} · ${p[4]}</span></div>`).join("")}
+ <button onclick="S.pro=true;S.trialStarted=Date.now();save();track('trial_mock_v3');go('programme')" style="font-size:18px">${S.plan==="lifetime"?"Unlock Lifetime (mock)":"Start 7-day free trial"}</button>
+ <button class="ghost" onclick="go('today')">Continue free — SOS stays free</button>
+ <p class="mut small">No countdowns, no fake discounts, no hiding the free option. Web preview trial is a mock — no payment taken. In iOS, renewal, price and cancellation are shown before purchase; cancel anytime in App Store settings. Pro unlocks features, it is not treatment and does not guarantee quitting.</p>`,false)}
+
+
+function renderSOS(){shell(`<p class="eyebrow">Craving SOS · always free</p><h1>Surf this one.</h1>
+<p class="mut">Tap start — no forms first. ${S.why?`Your why: “${esc(S.why)}”`:""}</p>
+<div class="wave" id="wave">${sos.running?"Notice it. Name it. Watch it change.":"Ready when you are"}</div>
+<div class="big" style="text-align:center" id="timer">${Math.floor(sos.left/60)}:${String(sos.left%60).padStart(2,"0")}</div>
+<button onclick="startSOS()" style="background:var(--amber);font-size:18px">${sos.running?"Pause":"Start 3-minute surf now"}</button>
+<label>Strength now (optional)</label><div class="scale">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button class="${sos.pre===n?"sel":""}" onclick="sos.pre=${n};render()">${n}</button>`).join("")}</div>
+<div class="card"><h3>While it passes</h3><ul><li>“I'm having the thought that I need one.” A thought is not a command.</li><li>Cold water, gum, walk, brush teeth.</li>${(S.plans||[]).slice(0,1).map(p=>`<li>Your plan: if ${esc(p.cue.toLowerCase())}, then ${esc(p.then)}.</li>`).join("")}</ul></div>
+<div id="post"></div>
+<label>After: how strong now?</label><div class="scale">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button class="${sos.post===n?"sel":""}" onclick="sos.post=${n};render()">${n}</button>`).join("")}</div>
+<button class="ghost" onclick="beat()">I surfed it ✓</button>
+<button class="plain" onclick="go('lapse')">I used — log without shame</button>`)}
+function beat(){clearInterval(sos.timer);sos.running=false;S.cravings=S.cravings||[];S.cravings.push({t:Date.now(),pre:sos.pre,post:sos.post});save();track("craving_surfed");sos.post=null;go("today")}
+
 render();
 if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script></body></html>
