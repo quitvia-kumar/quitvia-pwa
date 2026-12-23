@@ -133,7 +133,7 @@ const MILES=[[1,'First day','24 hours nicotine-free'],[3,'Three days','Hardest n
 const MISSIONS=['Change your coffee routine: different cup, different place.','After meals, walk 5 minutes instead of stepping out.','Tell one person you are quitting today.','Remove lighters, ashtrays and spare packs from sight.','Plan your work-break replacement: water + walk.','Put today\'s savings toward a named reward.','When a craving hits, run SOS before deciding.'];
 let S=load(), sosTimer=null, sosStrength=5, selPlan='yearly';
 function load(){try{return JSON.parse(localStorage.getItem('quitvia_v1')||'{}')}catch(e){return{}}}
-function save(){localStorage.setItem('quitvia_v1',JSON.stringify(S))}
+function save(){try{localStorage.setItem('quitvia_v1',JSON.stringify(S))}catch(e){}}
 function track(ev,props){/* Analytics stub: wire to Plausible/PostHog/GA4 at launch. No PII. */ console.log('[analytics]',ev,props||{}); (S.events=S.events||[]).push({ev,t:Date.now()}); save()}
 function $(id){return document.getElementById(id)}
 function fmt(n){const c=S.currency||'USD';return (SYM[c]||'$')+Number(n).toLocaleString(undefined,{maximumFractionDigits:n<100?2:0})}
@@ -152,7 +152,7 @@ $('plan-body').innerHTML=`<p>🎯 <b>Quit date:</b> ${S.quitDate||'today'}</p>
 <p>💰 You spend about <b>${fmt(daily*30)}/month</b> and <b>${fmt(daily*365)}/year</b>. In 30 days free you keep <b>${fmt(daily*30)}</b>.</p>
 <p>⚡ <b>Main trigger: ${S.trigger}.</b> Your replacement: water + 2-minute walk + SOS before any decision.</p>
 <p>⚡ <b>Second trigger: ${S.trigger2}.</b> Change the routine, not just willpower — different place, different order, phone in hand.</p>
-${S.why?`<p>❤️ <b>Your why:</b> “${S.why}” — we will show this on hard days.</p>`:''}
+${S.why?`<p>❤️ <b>Your why:</b> “${S.why.replace(/</g,"&lt;")}” — we will show this on hard days.</p>`:''}
 <p>📈 Confidence ${S.confidence}/10. Cravings peak and pass; the plan is to outlast each one, not to never feel one.</p>`;
 $('plan-week').innerHTML=MISSIONS.map(m=>`<li>${m}</li>`).join('');
 show('plan')}
@@ -198,7 +198,7 @@ $('h-msg').textContent='Streak restarted, progress kept. Next time: '+($('r-plan
 function exportData(){const blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});const a=document.createElement('a');
 a.href=URL.createObjectURL(blob);a.download='quitvia-my-data.json';a.click();track('export_data')}
 function installHint(){alert('Install: browser menu → Add to Home Screen / Install app. Quitvia works offline after first load.')}
-function resetAll(){if(confirm('Delete all Quitvia data on this device?')){localStorage.removeItem('quitvia_v1');location.reload()}}
+function resetAll(){if(confirm('Delete all Quitvia data on this device?')){try{localStorage.removeItem('quitvia_v1')}catch(e){};location.reload()}}
 $('f-quitdate').value=new Date().toISOString().slice(0,10);
 if(S.quitStart){show('home')}else{show('onboard')}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
