@@ -1,4 +1,4 @@
-const C='quitvia-v3.6';
+const C='quitvia-v3.7';
 const ASSETS=['./','index.html','manifest.json','icons/icon-192.png','icons/icon-512.png','legal.html','landing.html'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>Promise.allSettled(ASSETS.map(a=>c.add(a)))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
