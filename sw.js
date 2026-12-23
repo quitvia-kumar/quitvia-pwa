@@ -1,4 +1,4 @@
-const C='quitvia-v4.0';
+const C='quitvia-v4.1';
 const CORE=['./','index.html','manifest.json','icons/icon-192.png','icons/icon-512.png','legal.html','landing.html'];
 self.addEventListener('install',e=>e.waitUntil(
   caches.open(C).then(c=>Promise.all(CORE.map(a=>c.add(a))))
@@ -15,12 +15,12 @@ self.addEventListener('fetch',e=>{
     // SPA fallback is for navigations only.
     e.respondWith(fetch(e.request).then(r=>{
       if(!r.ok)throw new Error('bad response');
-      const c=r.clone();caches.open(C).then(x=>x.put(e.request,c));return r;
+      const c=r.clone();caches.open(C).then(x=>x.put(e.request,c)).catch(()=>{});return r;
     }).catch(()=>caches.match(e.request).then(m=>m||caches.match('index.html'))));
   }else{
     e.respondWith(caches.match(e.request).then(m=>{
       const net=fetch(e.request).then(r=>{
-        if(r.ok){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c));}
+        if(r.ok){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c)).catch(()=>{});}
         return r;
       }).catch(()=>m||Response.error());
       return m||net;

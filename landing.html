@@ -10,7 +10,7 @@ main{max-width:640px;margin:auto;padding:28px 20px 56px}h1{font-size:clamp(34px,
 .hero{background:linear-gradient(150deg,#063b35,#0a5c50);color:#fff;border-radius:28px;padding:26px}.hero .mut{color:#bcd8d1}
 .cta{display:block;text-align:center;background:#0a6e5f;color:#fff;font-weight:800;text-decoration:none;border-radius:16px;padding:17px;min-height:56px;margin:14px 0}
 .cta.sos{background:var(--amber)}.price{font-size:32px;font-weight:850}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:520px){.grid{grid-template-columns:1fr}}
-li{margin:8px 0;line-height:1.5}.small{font-size:13px}</style></head><body><main>
+li{margin:8px 0;line-height:1.5}.small{font-size:.8125rem}h1{font-size:clamp(2.125rem,9vw,3rem)}h2{font-size:1.5rem}a{color:#0a6e5f}summary{min-height:48px;display:flex;align-items:center;cursor:pointer;padding:12px 0}:focus-visible{outline:3px solid #92400e;outline-offset:2px}@media(prefers-color-scheme:dark){a{color:#5fd3b3}:focus-visible{outline-color:#f3d9a4}}</style></head><body><main>
 <p class="eyebrow">Quitvia · smoking, vaping, pouches & oral tobacco</p>
 <h1>One craving at a time.</h1>
 <p class="mut">Free rescues you. Pro coaches you. Cumulative free days that never reset, a 3-minute urge-surfing SOS, if-then plans for your real triggers, and lapse recovery without shame.</p>
@@ -19,12 +19,12 @@ li{margin:8px 0;line-height:1.5}.small{font-size:13px}</style></head><body><main
 <div class="hero"><h2>Your progress is banked.</h2><p class="mut">A slip does not erase your cumulative days, money kept or SOS wins. Quitvia counts what you have built, not just a fragile streak.</p></div>
 <div class="grid">
 <div class="card"><h3>Free forever</h3><div class="price" id="free-price">Free</div><ul><li>Craving SOS + urge surfing</li><li>Lapse recovery, no reset</li><li>Cumulative tracker + money kept</li><li>7-day Kickstart lessons + daily missions</li><li>Your own craving data</li><li>Data export</li></ul></div>
-<div class="card"><h3>Pro coaching</h3><div class="price" id="pro-price">See local price</div><p class="mut small" id="pro-per">per year, billed yearly</p><p class="mut" id="pro-note">7-day free trial where offered, then the yearly price unless cancelled at least 24 hours before the trial ends. App Store local price is final.</p><ul><li>90-second lessons to Day 90</li><li>Weekly review + reward planner</li><li>Trigger coaching from your logs</li></ul></div>
+<div class="card"><h3>Pro coaching</h3><div class="price" id="pro-price">See local price</div><p class="mut small" id="pro-per">per year, billed yearly</p><p class="mut" id="pro-note">7-day free trial where offered, then the yearly price unless cancelled at least 24 hours before the trial ends. App Store local price is final.</p><ul><li>Guided lessons Days 8–90</li><li>Weekly review + reward planner</li><li>Trigger coaching from your logs</li></ul></div>
 </div>
 <div class="card"><h3>Pro yearly price by country</h3><p class="mut small">Detected from your timezone — no GPS. Monthly and lifetime plans are in the app. App Store local price is final.</p><div id="ppp-table"></div></div>
 <div class="card"><h3>Questions</h3>
 <details><summary><b>Is SOS really free?</b></summary><p class="mut">Yes — craving SOS, lapse recovery, cumulative tracker, check-ins and data export are free forever, even if you never pay. Your first weekly review and first reward are free too.</p></details>
-<details><summary><b>What does Pro add?</b></summary><p class="mut">Coaching: 90-second lessons to Day 90, ongoing weekly reviews, reward planning and trigger coaching. Pro unlocks features; it is not treatment and does not guarantee quitting.</p></details>
+<details><summary><b>What does Pro add?</b></summary><p class="mut">Coaching: guided lessons Days 8–90, ongoing weekly reviews, reward planning and trigger coaching. Pro unlocks features; it is not treatment and does not guarantee quitting.</p></details>
 <details><summary><b>What if I slip?</b></summary><p class="mut">A slip is data, not erasure. Cumulative free days and money kept stay banked, and lapse recovery helps you restart the same hour.</p></details>
 <details><summary><b>Which products does it cover?</b></summary><p class="mut">Cigarettes, vaping, nicotine pouches, oral tobacco (gutka, paan, naswar), shisha, heated tobacco and other nicotine — with units that match your ritual.</p></details>
 <details><summary><b>Is my data private?</b></summary><p class="mut">No account, no ads, no location tracking. Data stays on your device and you can export or delete it anytime.</p></details>
@@ -41,4 +41,4 @@ document.getElementById("pro-price").textContent=row[2]+" / year";
 document.getElementById("pro-note").textContent="7-day free trial where offered, then "+row[2]+" per year unless cancelled at least 24 hours before the trial ends. "+row[1]+" pricing; App Store local price is final.";
 document.getElementById("ppp-table").innerHTML="<table style='width:100%;border-collapse:collapse'>"+rows.map(function(r){return "<tr"+(r[0]===hit?" style='font-weight:800'":"")+"><td style='padding:6px 0'>"+r[1]+(r[0]===hit?" (you)":"")+"</td><td style='padding:6px 0;text-align:right'>"+r[2]+" / year</td></tr>"}).join("")+"</table>";
 })();
-</script></main></body></html>
+</script><script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').then(function(r){if(r&&r.update)r.update()}).catch(function(){});</script></main></body></html>
