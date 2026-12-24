@@ -1,4 +1,4 @@
-const C='quitvia-v4.15';
+const C='quitvia-v4.16';
 const CORE=['./','index.html','manifest.json','icons/icon-192.png','icons/icon-512.png','legal.html','landing.html'];
 self.addEventListener('install',e=>e.waitUntil(
   caches.open(C).then(c=>Promise.all(CORE.map(a=>c.add(a))))
